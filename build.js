@@ -161,30 +161,127 @@ html = html.replace(/<link\b[^>]*href=["'](?:\.\/)?assets\/[^"']+["'][^>]*>/gi, 
 );
 console.log("bundle link placed:", bundlePlaced);
 
+// ---------- Duplicate / stale markup cleanup ----------
+// Elementor's sticky JS emits a hidden `elementor-sticky__spacer` clone of each
+// sticky section to preserve layout space. The clones duplicate the whole
+// header DOM (same data-ids, same links) - remove them and switch the real
+// headers to position:sticky so no spacer is needed.
+function sectionSpans(doc, className) {
+  const starts = [];
+  const re = new RegExp(`<section\\b[^>]*class="[^"]*${className}`, "g");
+  let m;
+  while ((m = re.exec(doc))) starts.push(m.index);
+  const spans = [];
+  for (const s of starts) {
+    const tag = /<section\b[^>]*>|<\/section\s*>/g;
+    tag.lastIndex = s;
+    let depth = 0, t;
+    while ((t = tag.exec(doc))) {
+      depth += t[0].startsWith("</") ? -1 : 1;
+      if (depth === 0) { spans.push([s, tag.lastIndex]); break; }
+    }
+  }
+  return spans;
+}
+for (const [a, b] of sectionSpans(html, "elementor-sticky__spacer").reverse())
+  html = html.slice(0, a) + html.slice(b);
+
+// Sticky headers were position:fixed by JS - sticky keeps them in-flow
+html = html.replace(
+  /(<section\b[^>]*elementor-sticky--active[^>]*?)style="position: fixed;[^"]*"/g,
+  '$1style="position: sticky; top: 0; z-index: 9999"'
+);
+// Capture-viewport width baked into stretched sections
+html = html.split("width: 1911px").join("width: 100%");
+
+// Ticker <ul>: same items repeated ~6x + empty <li> spacers -> 2 copies for the loop
+html = html.replace(/<div class="ticker">\s*<ul>([\s\S]*?)<\/ul>/g, (m, inner) => {
+  const items = [...inner.matchAll(/<li>([\s\S]*?)<\/li>/g)]
+    .map((x) => x[1].trim()).filter(Boolean);
+  const uniq = [...new Set(items)];
+  return `<div class="ticker"><ul>${uniq.concat(uniq).map((t) => `<li>${t}</li>`).join("")}</ul>`;
+});
+
+// "licensed" claim is unverifiable (audit) - soften to "trusted"
+html = html.split("licensed platform").join("trusted platform");
+
+// ---------- Internal navigation (audit: crawlable architecture) ----------
+// A small nav bar at the top of the content area on every page, plus the
+// legal/topic pages appended to the footer menu.
+const NAV_LINKS = [
+  ["cricket-betting-id", "Cricket Betting ID"],
+  ["live-casino-id", "Live Casino ID"],
+  ["aviator-game", "Aviator Game"],
+  ["billy247-app", "Mobile App"],
+  ["exchanges", "Exchanges"],
+  ["faqs", "FAQs"],
+  ["contact-us", "Contact"],
+];
+html = html.replace(
+  /(<div class="entry-content[^>]*>)/,
+  `$1<nav class="pgnav" aria-label="Main">${NAV_LINKS.map(([s, t]) => `<a href="https://billy247.com/${s}/">${t}</a>`).join("")}</nav>`
+);
+html = html.replace(
+  /(<ul id="menu-1-85c6271"[^>]*>[\s\S]*?)<\/ul>/,
+  (m, inner) => inner +
+    [["about-us", "About Us"], ["terms-and-conditions", "Terms & Conditions"],
+     ["responsible-gaming", "Responsible Gaming"], ["kyc-aml-policy", "KYC/AML Policy"],
+     ["exchanges", "Exchanges"]]
+      .map(([s, t]) => `<li class="menu-item menu-item-type-post_type menu-item-object-page parent hfe-creative-menu"><a href="https://billy247.com/${s}/" class="hfe-menu-item">${t}</a></li>`)
+      .join("") + "</ul>"
+);
+
 // ---------- Link policy ----------
 // 1. Strip every target/rel attr first - we re-add precisely per link class.
 html = html.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
 
+// Social icons pointed at walink.me - use the real profiles where known
+// (Facebook/Instagram URLs come from the site's own Yoast schema markup)
+html = html.replace(/(<a\b[^>]*elementor-social-icon-facebook-f[^>]*?href=")[^"]*"/gi,
+  '$1https://www.facebook.com/people/billy247wallet/100089475896293/"');
+html = html.replace(/(<a\b[^>]*elementor-social-icon-instagram[^>]*?href=")[^"]*"/gi,
+  '$1https://www.instagram.com/billy247.wallet/"');
+
 // 2. Classify by ORIGINAL href:
-//    walink.me            -> live CTA (WhatsApp)  -> _blank + nofollow sponsored noopener
-//    billy247.com         -> live, same tab (logo, footer pages, menu, in-text)
-//    exchange domains     -> live tile URLs       -> _blank + noopener
-//    billy247.com/#content -> local #content skip link
-//    anything else        -> href removed (inert anchor, keeps styling)
-const EXCH = "(?:www\\.)?(?:taj777|billyexch9|billy777|d247|diamondexch|lordsexch|tenexch|skyexch|world7)\\.";
+//    walink.me              -> live CTA (WhatsApp)   -> _blank + nofollow sponsored noopener
+//    facebook/instagram     -> real social profiles  -> _blank + noopener
+//    billy247.com           -> live, same tab (logo, footer pages, menu, in-text)
+//    exchange domains       -> internal /exchanges/<name>/ pages (audit: no direct
+//                              outbound affiliate links; image+text links agree)
+//    billy247.com/#content  -> local #content skip link
+//    anything else          -> href removed (inert anchor, keeps styling)
+const EXCH_SLUG = {
+  "taj777.com": "taj777", "www.taj777.com": "taj777",
+  "billyexch9.com": "billyexch9", "www.billyexch9.com": "billyexch9",
+  "billy777.com": "billy777", "www.billy777.com": "billy777",
+  "d247.com": "d247", "www.d247.com": "d247",
+  "diamondexch.com": "diamondexch", "www.diamondexch.com": "diamondexch",
+  "lordsexch.com": "lordsexch", "www.lordsexch.com": "lordsexch",
+  "tenexch.com": "tenexch", "www.tenexch.com": "tenexch",
+  "skyexch.art": "skyexch", "www.skyexch.art": "skyexch",
+  "skyexch.com": "skyexch", "www.skyexch.com": "skyexch",
+  "world7.com": "world7", "www.world7.com": "world7",
+};
+function classifyLink(url) {
+  if (/^https:\/\/walink\.me\//.test(url)) return url;
+  if (/^https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com)\//.test(url)) return url;
+  if (url === "https://billy247.com/#content") return "#content";
+  if (/^https:\/\/billy247\.com\//.test(url)) return url;
+  const m = url.match(/^https?:\/\/([^/"]+)/i);
+  if (m && EXCH_SLUG[m[1].toLowerCase()]) return `/exchanges/${EXCH_SLUG[m[1].toLowerCase()]}/`;
+  if (url.startsWith("#")) return url;
+  if (url.startsWith("/")) return url; // internal paths (/exchanges/, /faqs/, ...)
+  return null;
+}
 html = html.replace(/<a\b([^>]*?)\bhref=["']([^"']*)["']/gi, (m, attrs, url) => {
-  if (/^https:\/\/walink\.me\//.test(url)) return `<a${attrs}href="${url}"`;
-  if (url === "https://billy247.com/#content") return `<a${attrs}href="#content"`;
-  if (/^https:\/\/billy247\.com\//.test(url)) return `<a${attrs}href="${url}"`;
-  if (new RegExp("^https?://" + EXCH).test(url)) return `<a${attrs}href="${url}"`;
-  if (url.startsWith("#")) return `<a${attrs}href="${url}"`;
-  return `<a${attrs}`;
+  const out = classifyLink(url);
+  return out == null ? `<a${attrs}` : `<a${attrs}href="${out}"`;
 });
 
 // 3. Re-attach target/rel per class.
 html = html.replace(/(<a\b(?=[^>]*href="https:\/\/walink\.me\/)[^>]*?)>/g,
   '$1 target="_blank" rel="nofollow sponsored noopener">');
-html = html.replace(new RegExp("(<a\\b(?=[^>]*href=\"https?://" + EXCH + ")[^>]*?)>", "g"),
+html = html.replace(/(<a\b(?=[^>]*href="https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com)\/)[^>]*?)>/g,
   '$1 target="_blank" rel="noopener">');
 
 // Drop the entrance-animation hidden state so nothing stays invisible without JS
@@ -220,6 +317,11 @@ html = html.replace(
 html = html.replace(
   /<h2 class="elementor-heading-title elementor-size-default">Every DEPOSIT<\/h2>/,
   ""
+);
+// The 4 benefit image-boxes were H3 straight after H1 - give them an H2 parent
+html = html.replace(
+  "Every DEPOSIT</span></p>",
+  'Every DEPOSIT</span></p><h2 class="elementor-heading-title elementor-size-default" style="text-align:center;margin-top:10px">Benefits of Billy247</h2>'
 );
 // Premium-site tile names, winner names, section taglines -> normal text, not H2
 html = html.replace(
@@ -265,9 +367,12 @@ html = html.split("gurantee").join("guarantee");
 html = html.split("© 2023").join("© 2026");
 // Empty <p></p> inside FAQ accordion content
 html = html.split("<p></p>").join("");
-// Same markup for every FAQ title: <span>, not mixed <p>/<span>
+// Same markup for every FAQ title: <h3>, not mixed <p>/<span> (audit: FAQ
+// questions must be headings, not plain text)
 html = html.replace(/<p class="eael-accordion-tab-title">([\s\S]*?)<\/p>/g,
   '<span class="eael-accordion-tab-title">$1</span>');
+html = html.replace(/<span class="eael-accordion-tab-title">([\s\S]*?)<\/span>/g,
+  '<h3 class="eael-accordion-tab-title" style="margin:0">$1</h3>');
 
 // ---------- Asset renames (generic filenames -> descriptive) ----------
 for (const [oldN, newN] of Object.entries(htmlRenameMap)) {
@@ -307,6 +412,11 @@ const ALTS = {
   "badge.webp": "easy payment icon",
   "live-1.webp": "live streaming icon",
   "customer-service-1.webp": "customer support icon",
+  "casino-background-67ppr1q6d49pwpaz.webp": "Billy247 online casino games",
+  "banner-1.webp": "Cricket batsman playing a shot",
+  "BVDZ.webp": "Casino neon sign",
+  "Cricket-Ball-PNG-HD2.webp": "Cricket ball",
+  "469a3ef1c70cf5c86e3abbaf4e23c7021b86537c307a29-n6z9b9_fw658.webp": "Casino slot machine showing triple sevens",
 };
 for (const [file, alt] of Object.entries(ALTS)) {
   const re = new RegExp(`(<img\\b[^>]*src="\\./assets/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*?\\balt=")[^"]*"`, "g");
@@ -380,11 +490,17 @@ const overrides = `
 <meta property="og:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta property="og:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <meta property="og:url" content="https://billy247.com/">
-<meta property="og:image" content="https://billy247.com/assets/banner-1.webp">
+<meta property="og:image" content="https://billy247.com/assets/banner-1.png">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="750">
+<meta property="og:site_name" content="Billy247">
+<meta property="og:locale" content="en_IN">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta name="twitter:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
-<meta name="twitter:image" content="https://billy247.com/assets/banner-1.webp">
+<meta name="twitter:image" content="https://billy247.com/assets/banner-1.png">
+<link rel="alternate" hreflang="en-IN" href="https://billy247.com/">
+<link rel="alternate" hreflang="x-default" href="https://billy247.com/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Billy247","url":"https://billy247.com/","logo":"https://billy247.com/assets/billy247-logo.webp","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Billy247","alternateName":"Billy247 - Online Cricket & Casino ID Provider","url":"https://billy247.com/"}</script>
 <style id="static-overrides">
@@ -420,9 +536,41 @@ html,body{overflow-x:hidden}
   .elementor-column{min-width:0}
   h1,h2,h3{word-break:break-word}
 }
+/* Internal nav bar injected on every page */
+.pgnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:center;background:#111;padding:10px 14px}
+.pgnav a{color:#fff;text-decoration:none;font-size:15px;font-weight:600}
+.pgnav a:hover{color:#EB2800}
+.eael-accordion-tab-title{margin:0}
 </style>
 </head>`;
 html = html.replace(/<\/head>/i, overrides);
+
+// FAQPage structured data from the converted accordion items (audit §3.13)
+function faqJsonLd(doc) {
+  const pairs = [];
+  const re = /eael-accordion-tab-title"[^>]*>([\s\S]*?)<\/h3>[\s\S]*?eael-accordion-content[^>]*>([\s\S]*?)<\/div>/g;
+  let m;
+  while ((m = re.exec(doc))) {
+    const q = m[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    const a = m[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    if (q && a) pairs.push({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } });
+  }
+  return pairs.length
+    ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: pairs })}</script>`
+    : "";
+}
+function breadcrumbJsonLd(slug, title) {
+  const items = [{ "@type": "ListItem", position: 1, name: "Home", item: "https://billy247.com/" }];
+  if (slug.includes("/")) {
+    const top = slug.split("/")[0];
+    items.push({ "@type": "ListItem", position: 2, name: top === "exchanges" ? "Exchanges" : top, item: `https://billy247.com/${top}/` });
+    items.push({ "@type": "ListItem", position: 3, name: title, item: `https://billy247.com/${slug}/` });
+  } else {
+    items.push({ "@type": "ListItem", position: 2, name: title, item: `https://billy247.com/${slug}/` });
+  }
+  return `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items })}</script>`;
+}
+html = html.replace("</head>", faqJsonLd(html) + "</head>");
 
 // Asset URLs must resolve from the site root - pages served at subpaths
 // (/faqs/, /contact-us/) would otherwise look for /faqs/assets/*
@@ -438,15 +586,17 @@ fs.writeFileSync(OUT, html, "utf8");
 // Some per-page post CSS/icons were never archived - page CSS that did survive
 // ships in assets/ (post-119.css); missing contact icons become Font Awesome
 // glyphs; the dead Elementor POST form becomes the WhatsApp CTA.
+const PAGE_CONTENT = require(path.join(ROOT, "pages", "content.js"));
+const PAGE_CSS = PAGE_CONTENT.PAGE_CSS;
 const PAGES_DIR = path.join(ROOT, "pages");
 const PAGES = [
-  { slug: "contact-us", file: "contact-us.html", css: ["post-119.css"],
+  { slug: "contact-us", file: "contact-us.html", css: ["post-119.css"], crumb: "Contact Us",
     title: "Contact Us \u2013 Billy247",
     desc: "Have a question or need assistance? Contact Billy247 on WhatsApp, phone or email. 24/7 support." },
-  { slug: "faqs", file: "faqs.html", css: [],
+  { slug: "faqs", file: "faqs.html", css: [], crumb: "FAQs",
     title: "FAQs \u2013 Billy247",
     desc: "Answers to common questions about Billy247 IDs, deposits, withdrawals and support." },
-  { slug: "privacy-policy", file: "privacy-policy.html", css: [],
+  { slug: "privacy-policy", file: "privacy-policy.html", css: [], crumb: "Privacy Policy",
     title: "Privacy Policy \u2013 Billy247",
     desc: "How Billy247 collects, uses and protects your information." },
 ];
@@ -527,21 +677,28 @@ for (const p of PAGES) {
 
   c = c.split("gurantee").join("guarantee").split("© 2023").join("© 2026").split("<p></p>").join("");
 
+  // FAQ titles -> h3 (same as homepage)
+  c = c.replace(/<p class="eael-accordion-tab-title">([\s\S]*?)<\/p>/g,
+    '<span class="eael-accordion-tab-title">$1</span>');
+  c = c.replace(/<span class="eael-accordion-tab-title">([\s\S]*?)<\/span>/g,
+    '<h3 class="eael-accordion-tab-title" style="margin:0">$1</h3>');
+
   // Same link policy as the homepage
   c = c.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
   c = c.replace(/<a\b([^>]*?)\bhref=["']([^"']*)["']/gi, (m, attrs, url) => {
-    if (/^https:\/\/walink\.me\//.test(url)) return `<a${attrs}href="${url}"`;
-    if (/^https:\/\/billy247\.com\//.test(url)) return `<a${attrs}href="${url}"`;
-    if (new RegExp("^https?://" + EXCH).test(url)) return `<a${attrs}href="${url}"`;
-    if (url.startsWith("#")) return `<a${attrs}href="${url}"`;
-    return `<a${attrs}`;
+    const out = classifyLink(url);
+    return out == null ? `<a${attrs}` : `<a${attrs}href="${out}"`;
   });
   c = c.replace(/(<a\b(?=[^>]*href="https:\/\/walink\.me\/)[^>]*?)>/g,
     '$1 target="_blank" rel="nofollow sponsored noopener">');
-  c = c.replace(new RegExp("(<a\\b(?=[^>]*href=\"https?://" + EXCH + ")[^>]*?)>", "g"),
+  c = c.replace(/(<a\b(?=[^>]*href="https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com)\/)[^>]*?)>/g,
     '$1 target="_blank" rel="noopener">');
 
-  // Swap into the homepage shell + per-page head values
+  writeInnerPage(c, p, pageFaqN ? `${pageFaqN} faq items` : "");
+}
+
+// Composes an inner page: homepage shell + swapped content div + per-page head
+function writeInnerPage(c, p, extraNote = "") {
   const idMatch = c.match(/data-elementor-id="(\d+)"/);
   let page = html.slice(0, homeDivStart) + c + html.slice(homeDivStart + homePageDiv.length);
   if (idMatch) {
@@ -554,16 +711,40 @@ for (const p of PAGES) {
   page = page.replace(/(<meta property="og:url" content=")https:\/\/billy247\.com\//,
     `$1https://billy247.com/${p.slug}/`);
   page = page.split("Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.").join(p.desc);
-  for (const css of p.css) {
+  for (const css of (p.css || [])) {
     page = page.replace('<link rel="stylesheet" href="/assets/site.min.css">',
       `<link rel="stylesheet" href="/assets/site.min.css">\n<link rel="stylesheet" href="/assets/${css}">`);
   }
+  // Visible breadcrumb inside the swapped content
+  if (!/<nav class="crumbs"/.test(c)) {
+    page = page.replace(/(<div data-elementor-type="wp-page"[^>]*>)/,
+      `$1<nav class="crumbs" aria-label="Breadcrumb"><a href="https://billy247.com/">Home</a> / <span>${p.crumb || p.title}</span></nav>`);
+  }
+  page = page.replace("</head>",
+    `<style>${PAGE_CSS}</style>${breadcrumbJsonLd(p.slug, p.crumb || p.title)}${faqJsonLd(c)}</head>`);
 
   const dir = path.join(ROOT, p.slug);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), page, "utf8");
-  console.log(`${p.slug}/index.html written (${(page.length / 1024).toFixed(0)}KB${pageFaqN ? `, ${pageFaqN} faq items` : ""})`);
+  console.log(`${p.slug}/index.html written (${(page.length / 1024).toFixed(0)}KB${extraNote ? `, ${extraNote}` : ""})`);
 }
+
+// ---------- 5b. Generated pages (audit: topic + trust + exchanges) ----------
+for (const p of PAGE_CONTENT.GENERATED_PAGES) writeInnerPage(p.body, p);
+
+// ---------- 5c. sitemap.xml ----------
+const SITEMAP_URLS = [["", "1.0"]]
+  .concat(PAGES.map((p) => [p.slug, p.slug === "privacy-policy" ? "0.5" : "0.7"]))
+  .concat(PAGE_CONTENT.GENERATED_PAGES.map((p) => [
+    p.slug, p.slug === "exchanges" ? "0.7" : p.slug.includes("/") ? "0.6" : "0.7",
+  ]));
+const today = new Date().toISOString().slice(0, 10);
+fs.writeFileSync(path.join(ROOT, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+  SITEMAP_URLS.map(([slug, pri]) =>
+    `  <url>\n    <loc>https://billy247.com/${slug ? slug + "/" : ""}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>${pri}</priority>\n  </url>`
+  ).join("\n") + "\n</urlset>\n");
+console.log(`sitemap.xml: ${SITEMAP_URLS.length} urls`);
 
 // ---------- 6. Report ----------
 const leftoverScripts = (html.match(/<script/gi) || []).length;
