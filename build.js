@@ -28,6 +28,12 @@ const renameMap = {
   "download.webp": "skyexch-logo.webp",
   "300kb.webp": "whatsapp-cta.webp",
   "Screenshot-2023-08-16-180705.webp": "money-guarantee.webp",
+  "SaveInsta.App-3051763386955512012.mp4": "celebrity-video-1.mp4",
+  "SaveInsta.App-3051763386955512012-poster.webp": "celebrity-video-1-poster.webp",
+  "SaveInsta.App-3043701227851815888_56999894882.mp4": "celebrity-video-2.mp4",
+  "SaveInsta.App-3043701227851815888_56999894882-poster.webp": "celebrity-video-2-poster.webp",
+  "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
+  "SaveInsta.App-3055391803638651109_56999894882-poster.webp": "celebrity-video-3-poster.webp",
 };
 
 // filenames as they appear in the saved .htm -> shipped filename
@@ -38,6 +44,12 @@ const htmlRenameMap = {
   "download.png": "skyexch-logo.webp",
   "300kb.gif": "whatsapp-cta.webp",
   "Screenshot-2023-08-16-180705.png": "money-guarantee.webp",
+  "SaveInsta.App-3051763386955512012.mp4": "celebrity-video-1.mp4",
+  "SaveInsta.App-3051763386955512012-poster.webp": "celebrity-video-1-poster.webp",
+  "SaveInsta.App-3043701227851815888_56999894882.mp4": "celebrity-video-2.mp4",
+  "SaveInsta.App-3043701227851815888_56999894882-poster.webp": "celebrity-video-2-poster.webp",
+  "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
+  "SaveInsta.App-3055391803638651109_56999894882-poster.webp": "celebrity-video-3-poster.webp",
 };
 
 // Unused/bloat files skipped when populating assets/
@@ -88,9 +100,10 @@ for (const f of fs.readdirSync(ASSET_DST)) {
   if (!f.endsWith(".css")) continue;
   const p = path.join(ASSET_DST, f);
   let css = fs.readFileSync(p, "utf8");
-  css = css.replace(/url\((['"]?)https?:\/\/[^)"']*\/([^/)'"]+)\1\)/g, (m, q, base) =>
-    localFiles.has(base) ? `url(${q}./${webpVariant(base)}${q})` : m
-  );
+  css = css.replace(/url\((['"]?)https?:\/\/[^)"']*\/([^/)'"]+)\1\)/g, (m, q, base) => {
+    const v = webpVariant(base);
+    return localFiles.has(v) ? `url(${q}./${v}${q})` : m;
+  });
   // local url() that still names the old raster file -> webp
   css = css.replace(/url\((['"]?)\.\/([^/)'"]+\.(?:png|jpe?g|gif))\1\)/g, (m, q, base) =>
     `url(${q}./${webpVariant(base)}${q})`
@@ -171,6 +184,9 @@ html = html.replace(
   "https://www.billy247.shop/$1"
 );
 
+// diamondexch tile links still use http:// - force https
+html = html.split('href="http://diamondexch.com/"').join('href="https://diamondexch.com/"');
+
 // ---------- Link policy ----------
 // 1. Strip every target/rel attr first - we re-add precisely per link class.
 html = html.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
@@ -195,30 +211,26 @@ html = html.replace(/<a\b([^>]*?)\bhref=["']([^"']*)["']/gi, (m, attrs, url) => 
 html = html.replace(/(<a\b(?=[^>]*href="https:\/\/walink\.me\/)[^>]*?)>/g,
   '$1 target="_blank" rel="nofollow sponsored noopener">');
 html = html.replace(new RegExp("(<a\\b(?=[^>]*href=\"https?://" + EXCH + ")[^>]*?)>", "g"),
-  '$1 target="_blank" rel="noopener">');
+  '$1 target="_blank" rel="nofollow sponsored noopener">');
 
 // Drop the entrance-animation hidden state so nothing stays invisible without JS
 html = html.replace(/\belementor-invisible\b/g, "");
 
-// FAQ accordions: EAEL toggles .active via JS. Convert each item to a
-// radio-input + <label> so expand/collapse works with zero scripts.
-const accGroups = [];
-const accRe = /<div class="eael-adv-accordion"[^>]*id="eael-adv-accordion-([a-z0-9]+)"/gi;
-let am;
-while ((am = accRe.exec(html))) accGroups.push({ id: am[1], pos: am.index });
-
+// FAQ accordions: EAEL toggles .active via JS. Convert each item to a native
+// <details>/<summary> - keyboard accessible, crawlable, and works with zero
+// scripts. The header div becomes the <summary>; content divs stay as-is.
 let faqN = 0;
 html = html.replace(
-  /(<div class="eael-accordion-list">)\s*(<div\b(?=[^>]*elementor-tab-title)(?=[^>]*eael-accordion-header)[^>]*>)/g,
-  (match, listOpen, headerOpen, offset) => {
-    const gid = (accGroups.filter((g) => g.pos < offset).pop() || {}).id || "x";
+  /<div class="eael-accordion-list">\s*<div\b([^>]*\beael-accordion-header[^>]*)>/g,
+  (m, attrs) => {
     faqN++;
-    const fid = `faq-${gid}-${faqN}`;
-    // Two stacked hit-areas inside the header: the "open" one shows when closed,
-    // the "close" one (which checks a dummy radio in the same group) shows when open.
-    return `${listOpen}<input type="radio" class="faq-radio faq-on" name="faq-${gid}" id="${fid}"><input type="radio" class="faq-radio faq-off" name="faq-${gid}" id="${fid}-off">${headerOpen}<label class="faq-hit" for="${fid}"></label><label class="faq-hit faq-hit-close" for="${fid}-off"></label>`;
+    attrs = attrs.replace(/\s+tabindex="[^"]*"/, "");
+    return `<details class="eael-accordion-list"><summary${attrs}>`;
   }
 );
+// The old header </div> closes the <summary> - it's the last </div> before each
+// .eael-accordion-content div inside a <details> list.
+html = html.replace(/<\/div>(\s*<div\b[^>]*class="eael-accordion-content)/g, "</summary>$1");
 console.log("faq items converted:", faqN);
 
 // ---------- Heading structure ----------
@@ -250,6 +262,19 @@ for (const t of [
   html = html.replace(
     `<h2 class="elementor-heading-title elementor-size-default">${t}</h2>`,
     `<p class="elementor-heading-title elementor-size-default">${t}</p>`
+  );
+}
+// Feature blurbs next to the 3% bonus sit between the H1 and the first H2 -
+// demote them to text (they are not section headings)
+for (const t of [
+  "Instant Withdrawals &amp; Deposits",
+  "24/7 Customer Service",
+  "247 Points Referral Bonus",
+  "Live Stream Of Events",
+]) {
+  html = html.replace(
+    `<h3 class="elementor-image-box-title">${t}</h3>`,
+    `<p class="elementor-image-box-title">${t}</p>`
   );
 }
 
@@ -295,6 +320,144 @@ html = html.split("<p></p>").join("");
 // Same markup for every FAQ title: <span>, not mixed <p>/<span>
 html = html.replace(/<p class="eael-accordion-tab-title">([\s\S]*?)<\/p>/g,
   '<span class="eael-accordion-tab-title">$1</span>');
+
+// ---------- Duplicate markup: Elementor sticky __spacer clones ----------
+// Elementor's sticky JS clones each sticky section as a visibility:hidden
+// spacer. With no JS they are pure DOM duplication (the header renders 4x,
+// the ticker 3x). Remove them; #content gets padding equal to the header
+// height (71px desktop / 62px mobile, measured) via static-overrides.
+html = (() => {
+  let i = html.indexOf("elementor-sticky__spacer");
+  while (i !== -1) {
+    const start = html.lastIndexOf("<section", i);
+    html = html.slice(0, start) + html.slice(tagEnd(html, start, "section"));
+    i = html.indexOf("elementor-sticky__spacer");
+  }
+  return html;
+})();
+
+// Ticker: keep one copy of each message - the CSS animation loops it
+// (empty <li></li> placeholders and the 5x-repeated text removed).
+// One ticker per visible header: desktop (898ed34) + mobile (f910d33).
+html = html.replace(
+  /(<div class="ticker">\s*<ul>)[\s\S]*?(<\/ul>\s*<\/div>)/g,
+  '$1<li>Get 3% Bonus on every deposit*</li><li>100% Money guarantee</li>$2'
+);
+
+// ---------- "Why Choose" sections merge ----------
+// "Why Choose Us?" (76f1393) and "Why Choose Billy247..." (dd16685) overlap;
+// merge into one section: the full question stays as the single H2 and the
+// icon-list widget moves into the surviving section.
+const ddSection = extractTag(
+  html,
+  '<section class="elementor-section elementor-top-section elementor-element elementor-element-dd16685',
+  "section"
+);
+if (ddSection) {
+  const inner = (ddSection.match(/elementor-widget-wrap[^"]*">([\s\S]*)<\/div>\s*<\/div>\s*<\/div>\s*<\/section>\s*$/) || [])[1] || "";
+  const iconList = (inner.match(/<div class="elementor-element elementor-element-a70935e[\s\S]*/) || [])[0] || "";
+  html = html.replace(ddSection, "");
+  const sec76 = extractTag(
+    html,
+    '<section class="elementor-section elementor-top-section elementor-element elementor-element-76f1393',
+    "section"
+  );
+  if (sec76 && iconList) {
+    const merged = sec76
+      .replace(
+        "<h2 class=\"elementor-heading-title elementor-size-default\">Why Choose Us?</h2>",
+        "<h2 class=\"elementor-heading-title elementor-size-default\">Why Choose Billy247 Best Online Cricket &amp; Casino ID Provider?</h2>"
+      )
+      .replace(/(<\/div>\s*<\/div>\s*<\/div>\s*<\/section>)\s*$/, iconList + "$1");
+    html = html.replace(sec76, merged);
+  }
+}
+
+// ---------- Text/link fixes ----------
+// The h2 "Every DEPOSIT" was merged into the line above at build time - its
+// widget wrapper is now an empty heading widget, remove it.
+html = html.replace(
+  /<div class="elementor-element elementor-element-557ddfc[^>]*>\s*<div class="elementor-widget-container">\s*<\/div>\s*<\/div>/,
+  ""
+);
+// Typos / CTA labels
+html = html.split("get Id On Whatsapp").join("Get ID on WhatsApp");
+html = html.split("Sign Up On Wallet").join("Register on Billy247 Wallet");
+html = html.split("one- stop shop").join("one-stop shop");
+// FAQ answer link text says .com but points at .shop
+html = html.split('>billy247.com</a>').join(">billy247.shop</a>");
+
+// Exchange tiles: logo links to the exchange but the name links to WhatsApp -
+// one destination per tile (the exchange, matching the mobile tiles).
+const TILE_DEST = {
+  "TaJ 777": "https://taj777.com/",
+  Billyexch9: "https://billyexch9.com/login",
+  Billy777: "https://billy777.com/",
+  D247: "https://d247.com/",
+  DiamondExch: "https://diamondexch.com/",
+  "Lords Exch": "https://lordsexch.com/login",
+  "Ten Exch": "https://tenexch.com/",
+  SKYEXCH: "https://www.skyexch.art/",
+  "World 7": "https://world7.com/",
+};
+for (const [brand, url] of Object.entries(TILE_DEST)) {
+  html = html.replace(
+    `<a href="https://walink.me/billy247" target="_blank" rel="nofollow sponsored noopener">${brand}</a>`,
+    `<a href="${url}" target="_blank" rel="nofollow sponsored noopener">${brand}</a>`
+  );
+}
+// Inert <a> (href stripped by the link classifier) around the Lords Exch logos
+html = html.replace(/<a\s*>(\s*<img[^>]*lord-Exch[^>]*>)\s*<\/a>/g, "$1");
+
+// ---------- Social icon links ----------
+// Empty-text icon links get aria-labels; real profile URLs can be dropped
+// into SOCIAL once provided (WhatsApp stays the support CTA).
+const SOCIAL = {
+  whatsapp: "https://walink.me/billy247",
+  facebook: "https://walink.me/billy247", // TODO: real Facebook URL
+  instagram: "https://walink.me/billy247", // TODO: real Instagram URL
+  telegram: "https://walink.me/billy247", // TODO: real Telegram URL
+};
+const NET_NAME = { whatsapp: "WhatsApp", facebook: "Facebook", instagram: "Instagram", telegram: "Telegram" };
+html = html.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, (a) => {
+  const net = (a.match(/fa-(whatsapp|facebook-f|facebook|instagram|telegram-plane)\b/) || [])[1];
+  if (!net) return a;
+  const key = { "facebook-f": "facebook", "telegram-plane": "telegram" }[net] || net;
+  let out = a.replace(/href="[^"]*"/, `href="${SOCIAL[key]}"`);
+  const hasText = /<span class="elementor-(?:button|icon-list)-text">[^<]*\S[^<]*<\/span>/.test(out) || /<img\b/.test(out);
+  if (!hasText && !/aria-label=/.test(out))
+    out = out.replace(/<a\b/, `<a aria-label="Billy247 on ${NET_NAME[key]}"`);
+  return out;
+});
+
+// ---------- Footer payment icons ----------
+// The footer icon-list carries 6 inline SVGs that all reuse the same ids
+// (clip0_2_2 / pattern0 / image0_2_2) - invalid HTML, and one embeds a ~30KB
+// base64 PNG. Externalize each to its own assets/payment-*.svg and swap the
+// inline markup for a lazy <img>.
+const PAY_FILES = [
+  ["payment-phonepe.svg", "PhonePe"],
+  ["payment-upi.svg", "UPI"],
+  ["payment-bhim.svg", "BHIM"],
+  ["payment-airtel.svg", "Airtel Payments Bank"],
+  ["payment-paytm.svg", "Paytm"],
+  ["payment-card.svg", "card payments"],
+];
+let payN = 0;
+html = html.replace(
+  /<li class="elementor-icon-list-item elementor-inline-item">(?:(?!<\/li>)[\s\S])*?<svg\b[\s\S]*?<\/svg>[\s\S]*?<\/li>/g,
+  (m) => {
+    const svg = (m.match(/<svg\b[\s\S]*?<\/svg>/) || [""])[0];
+    const [file, alt] = PAY_FILES[payN++] || [`payment-${payN}.svg`, "payment method"];
+    fs.writeFileSync(
+      path.join(ASSET_DST, file),
+      svg.split("<clippath").join("<clipPath").split("</clippath>").join("</clipPath>"),
+      "utf8"
+    );
+    return `<li class="elementor-icon-list-item elementor-inline-item"><span class="elementor-icon-list-icon"><img src="/assets/${file}" alt="${alt}" width="60" height="60" loading="lazy"></span><span class="elementor-icon-list-text"></span></li>`;
+  }
+);
+console.log("payment icons externalized:", payN);
 
 // ---------- Asset renames (generic filenames -> descriptive) ----------
 for (const [oldN, newN] of Object.entries(htmlRenameMap)) {
@@ -343,10 +506,13 @@ for (const [file, alt] of Object.entries(ALTS)) {
 // srcset variants were never downloaded - drop them so the local src= is always used
 html = html.replace(/\s(?:data-)?srcset=["'][^"']*["']/gi, "");
 
-// Remote url()/src on billy247.com -> local assets/<basename> when the file was downloaded
-html = html.replace(/(src=|url\(\s*)["']?https?:\/\/[^"')\s]*\/([^/"')\s]+)["']?/gi, (m, prefix, base) =>
-  localFiles.has(base) ? `${prefix}"assets/${base}"` : m
-);
+// Remote url()/src on billy247.com -> local assets/<basename> when the file was
+// downloaded (also via htmlRenameMap, since assets/ holds the renamed file)
+html = html.replace(/(src=|url\(\s*)["']?https?:\/\/[^"')\s]*\/([^/"')\s]+)["']?/gi, (m, prefix, base) => {
+  if (localFiles.has(base)) return `${prefix}"assets/${base}"`;
+  const renamed = htmlRenameMap[base];
+  return renamed && localFiles.has(renamed) ? `${prefix}"assets/${renamed}"` : m;
+});
 // Remote refs rewritten above may still carry old raster extensions
 html = html.replace(/(assets\/[^"')\s>]+)\.(png|jpe?g|gif)(?=["')\s>?])/gi, (m, base) =>
   localFiles.has(`${path.basename(base)}.webp`) ? `${base}.webp` : m
@@ -358,18 +524,25 @@ html = html.replace(
   '$1 srcset="./assets/casino-background-67ppr1q6d49pwpaz-768w.webp 768w, ./assets/casino-background-67ppr1q6d49pwpaz-1366w.webp 1366w, ./assets/casino-background-67ppr1q6d49pwpaz.webp 1920w" sizes="100vw"'
 );
 
-// Videos: no autoplay preload on page load - poster + lazy via preload="none"
-html = html.replace(/<video\b[^>]*>/g, (m) => {
-  const src = (m.match(/src="assets\/([^"]+\.mp4)"/) || [])[1];
-  let v = m.replace(/\s*autoplay(?:="")?/i, "");
+// Videos: no autoplay preload on page load - poster + lazy via preload="none",
+// an accessible label, and a visible caption describing each clip
+let vidN = 0;
+html = html.replace(/(<video\b[^>]*>)([\s\S]*?<\/video>)/g, (m, open, rest) => {
+  vidN++;
+  const src = (open.match(/src="assets\/([^"]+\.mp4)"/) || [])[1];
+  let v = open.replace(/\s*autoplay(?:="")?/i, "");
   if (src) {
     const poster = src.replace(/\.mp4$/, "-poster.webp");
     if (localFiles.has(poster)) {
       v = v.replace("<video", `<video preload="none" poster="assets/${poster}"`);
+    } else {
+      console.warn("missing video poster:", poster);
     }
   }
-  return v;
+  v = v.replace("<video", `<video aria-label="Billy247 celebrity testimonial video ${vidN}"`);
+  return v + rest + `<p class="video-caption">Billy247 celebrity testimonial video ${vidN}</p>`;
 });
+console.log("videos processed:", vidN);
 
 // "Why Choose" bullets: 5 copies of the same ~800px inline SVG -> one <symbol> + <use>
 const wcuRe = /<svg[^>]*id="_x36_"[^>]*>([\s\S]*?)<\/svg>/g;
@@ -394,6 +567,9 @@ html = html.replace(
 );
 
 // ---------- 4. Static + responsive overrides ----------
+// Analytics snippets go here once the IDs are provided (GA4/GTM/Clarity) -
+// the string is injected into <head> on the homepage AND every inner page.
+const ANALYTICS = "";
 const overrides = `
 <meta name="google-site-verification" content="nYK3pl-lI61C0PloGsKs59HowB8OR6PFG01hEnw3E6I" />
 <meta name="description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
@@ -403,37 +579,50 @@ const overrides = `
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Billy247">
+<meta property="og:locale" content="en_IN">
 <meta property="og:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta property="og:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <meta property="og:url" content="https://www.billy247.shop/">
-<meta property="og:image" content="https://www.billy247.shop/assets/banner-1.webp">
+<meta property="og:image" content="https://www.billy247.shop/assets/og-billy247.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta name="twitter:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
-<meta name="twitter:image" content="https://www.billy247.shop/assets/banner-1.webp">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Billy247","url":"https://www.billy247.shop/","logo":"https://www.billy247.shop/assets/billy247-logo.webp","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Billy247","alternateName":"Billy247 - Online Cricket & Casino ID Provider","url":"https://www.billy247.shop/"}</script>
+<meta name="twitter:image" content="https://www.billy247.shop/assets/og-billy247.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.billy247.shop/#organization","name":"Billy247","url":"https://www.billy247.shop/","logo":{"@type":"ImageObject","@id":"https://www.billy247.shop/#logo","url":"https://www.billy247.shop/assets/logo-512.png","width":512,"height":512},"sameAs":["${SOCIAL.whatsapp}"${SOCIAL.facebook !== SOCIAL.whatsapp ? `,"${SOCIAL.facebook}"` : ""}${SOCIAL.instagram !== SOCIAL.whatsapp ? `,"${SOCIAL.instagram}"` : ""}${SOCIAL.telegram !== SOCIAL.whatsapp ? `,"${SOCIAL.telegram}"` : ""}],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}},{"@type":"WebSite","@id":"https://www.billy247.shop/#website","name":"Billy247","alternateName":"Billy247 - Online Cricket & Casino ID Provider","url":"https://www.billy247.shop/","publisher":{"@id":"https://www.billy247.shop/#organization"}}]}</script>
 <style id="static-overrides">
 /* Ensure everything is visible with zero JS */
 .elementor-invisible,[data-elementor-invisible]{visibility:visible!important;opacity:1!important;transform:none!important;animation:none!important}
 .animated{animation:none!important}
 /* Motion-effects transforms are scroll-driven JS; without JS they strand elements off-canvas - pin them at rest position */
 .elementor-motion-effects-element{transform:none!important;transition:none!important}
-/* FAQ accordion - pure CSS toggle via hidden radios + stacked labels (replaces EAEL .active JS) */
-.faq-radio{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
-.eael-adv-accordion .eael-accordion-list .eael-accordion-header{position:relative;cursor:pointer;-webkit-user-select:none;user-select:none}
-.faq-hit{position:absolute;inset:0;z-index:5;cursor:pointer}
-.faq-hit-close{display:none}
-.faq-on:checked~.eael-accordion-header .faq-hit{display:none}
-.faq-on:checked~.eael-accordion-header .faq-hit-close{display:block}
-.faq-on:checked~.eael-accordion-header{background-color:transparent!important;background-image:linear-gradient(135deg,#9E2309 0%,#EB2800 100%)!important;color:#fff!important}
-.faq-on:checked~.eael-accordion-header .eael-accordion-tab-title,
-.faq-on:checked~.eael-accordion-header .fa-accordion-icon,
-.faq-on:checked~.eael-accordion-header .fa-toggle{color:#fff!important;fill:#fff!important}
-.faq-on:checked~.eael-accordion-header .eael-advanced-accordion-icon-closed{display:none!important}
-.faq-on:checked~.eael-accordion-header .eael-advanced-accordion-icon-opened{display:block!important}
-.faq-on:checked~.eael-accordion-header .fa-toggle{-webkit-transform:rotate(90deg);transform:rotate(90deg)}
-.faq-on:checked~.eael-accordion-content{display:block!important}
+/* FAQ accordion - native <details>/<summary> (replaces EAEL .active JS) */
+.eael-adv-accordion .eael-accordion-list .eael-accordion-header{cursor:pointer;-webkit-user-select:none;user-select:none}
+.eael-adv-accordion summary::-webkit-details-marker{display:none}
+.eael-adv-accordion summary{list-style:none}
+.eael-adv-accordion details[open]>.eael-accordion-header{background-color:transparent!important;background-image:linear-gradient(135deg,#9E2309 0%,#EB2800 100%)!important;color:#fff!important}
+.eael-adv-accordion details[open]>.eael-accordion-header .eael-accordion-tab-title,
+.eael-adv-accordion details[open]>.eael-accordion-header .fa-accordion-icon,
+.eael-adv-accordion details[open]>.eael-accordion-header .fa-toggle{color:#fff!important;fill:#fff!important}
+.eael-adv-accordion details[open]>.eael-accordion-header .eael-advanced-accordion-icon-closed{display:none!important}
+.eael-adv-accordion details[open]>.eael-accordion-header .eael-advanced-accordion-icon-opened{display:block!important}
+.eael-adv-accordion details[open]>.eael-accordion-header .fa-toggle{-webkit-transform:rotate(90deg);transform:rotate(90deg)}
+.eael-adv-accordion details:not([open])>.eael-accordion-header~.eael-accordion-content{display:none!important}
+.eael-adv-accordion .eael-accordion-header~.eael-accordion-content{display:block}
+/* News ticker - single copy of each message, CSS crawl (was 5x duplicated for a JS marquee) */
+.ticker{overflow:hidden}
+.ticker ul{display:inline-flex;flex-wrap:nowrap;align-items:center;margin:0;padding-left:100%;list-style:none;width:max-content;animation:b247-ticker 22s linear infinite}
+.ticker ul li{flex:none;white-space:nowrap;padding:0 32px}
+@keyframes b247-ticker{to{transform:translateX(-100%)}}
+/* The sticky headers are position:fixed; the removed __spacer clones used to
+   reserve this space (71px desktop >=768px, 62px mobile) */
+body.home #content{padding-top:71px}
+/* Video captions */
+.video-caption{margin:8px 0 0;font-size:14px;opacity:.85}
 /* Responsiveness safety net */
 img,video,iframe{max-width:100%;height:auto}
 html,body{overflow-x:hidden}
@@ -442,13 +631,19 @@ html,body{overflow-x:hidden}
 .elementor-element-060b8b8{pointer-events:none}
 .elementor-element-060b8b8 a,.elementor-element-060b8b8 img{pointer-events:auto}
 @media (max-width:767px){
+  body.home #content{padding-top:62px}
   .elementor-section{min-height:0!important}
   .elementor-column{min-width:0}
   h1,h2,h3{word-break:break-word}
 }
 </style>
+${ANALYTICS}
 </head>`;
 html = html.replace(/<\/head>/i, overrides);
+
+// Root-relative asset paths - ./assets/ and assets/ resolve relative to the
+// page URL otherwise and break under /contact-us/ etc.
+html = html.replace(/(["'(])\.?\/?assets\//g, "$1/assets/");
 
 fs.writeFileSync(OUT, html, "utf8");
 
@@ -459,7 +654,8 @@ fs.writeFileSync(OUT, html, "utf8");
 const headBlock = html.match(/<head>[\s\S]*?<\/head>/)[0];
 const headerBlock = html
   .slice(html.indexOf("<body"), html.indexOf('<div id="content" class="site-content">'))
-  .replace(/<svg style="display:none"[^>]*>[\s\S]*?<\/svg>/, ""); // wcu-check symbol - homepage only
+  .replace(/<svg style="display:none"[^>]*>[\s\S]*?<\/svg>/, "") // wcu-check symbol - homepage only
+  .replace('class="home ', 'class="'); // no `home` body class - #content pad is homepage-only
 const footerBlock = html.slice(html.indexOf("<footer itemtype"));
 
 // Return the markup of the first <tag> starting at `marker`, balanced for nesting.
@@ -475,6 +671,19 @@ function extractTag(src, marker, tag) {
     if (depth === 0) return src.slice(start, re.lastIndex);
   }
   return "";
+}
+
+// Index just past the matching close of the <tag> that starts at `start`.
+function tagEnd(src, start, tag) {
+  const re = new RegExp(`<${tag}\\b|<\\/${tag}>`, "gi");
+  re.lastIndex = start;
+  let depth = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    depth += m[0][1] === "/" ? -1 : 1;
+    if (depth === 0) return re.lastIndex;
+  }
+  return start;
 }
 
 function pageHead(title, desc, slug) {
