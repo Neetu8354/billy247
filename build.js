@@ -164,6 +164,13 @@ console.log("bundle link placed:", bundlePlaced);
 // Site domain: the deploy target is billy247.shop - rewrite every billy247.com URL
 html = html.replace(/https?:\/\/(?:www\.)?billy247\.com/g, "https://www.billy247.shop");
 
+// Inner pages are served at the no-slash URL (the host 301s /x/ -> /x) -
+// point the footer menu at the final URL directly.
+html = html.replace(
+  /https:\/\/www\.billy247\.shop\/(contact-us|faqs|privacy-policy)\//g,
+  "https://www.billy247.shop/$1"
+);
+
 // ---------- Link policy ----------
 // 1. Strip every target/rel attr first - we re-add precisely per link class.
 html = html.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
@@ -259,6 +266,23 @@ html = html.replace(/class="([^"]*)"/g, (m, cls) =>
         .replace(/\s{2,}/g, " ")}"`
     : m
 );
+
+// ---------- Fixed-pixel layout leftovers ----------
+// Elementor's sticky/stretch JS measured the 1911px capture viewport and baked
+// it into inline styles - with no JS this overflows laptops/tablets.
+html = html.replace(/ style="width: 1911px; left: 0px;"/g, "");
+html = html.split("width: 1911px").join("width: 100%");
+
+// Leftover scroll-driven motion-FX state frozen at save time
+// (e.g. --translateY:-256px on a background layer) - remove it.
+html = html.replace(/ style="([^"]*)"/g, (m, decls) => {
+  if (!/--translate|--e-transform/.test(decls)) return m;
+  const kept = decls
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s && !/^--translate/.test(s) && !/^--e-transform/.test(s) && !/^transform\s*:/.test(s));
+  return kept.length ? ` style="${kept.join("; ")}"` : "";
+});
 
 // ---------- Invalid HTML cleanup ----------
 // <title>Custom Ticker</title> inside body (from ticker widgets)
@@ -428,7 +452,178 @@ html = html.replace(/<\/head>/i, overrides);
 
 fs.writeFileSync(OUT, html, "utf8");
 
-// ---------- 4. Report ----------
+// ---------- 5. Inner pages: Contact Us / FAQs / Privacy Policy ----------
+// These URLs used to fall back to the homepage - same title, H1 and canonical
+// on every path. Emit real lightweight pages that reuse the transformed head,
+// header and footer so styling matches the homepage.
+const headBlock = html.match(/<head>[\s\S]*?<\/head>/)[0];
+const headerBlock = html
+  .slice(html.indexOf("<body"), html.indexOf('<div id="content" class="site-content">'))
+  .replace(/<svg style="display:none"[^>]*>[\s\S]*?<\/svg>/, ""); // wcu-check symbol - homepage only
+const footerBlock = html.slice(html.indexOf("<footer itemtype"));
+
+// Return the markup of the first <tag> starting at `marker`, balanced for nesting.
+function extractTag(src, marker, tag) {
+  const start = src.indexOf(marker);
+  if (start === -1) return "";
+  const re = new RegExp(`<${tag}\\b|<\\/${tag}>`, "gi");
+  re.lastIndex = start;
+  let depth = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    depth += m[0][1] === "/" ? -1 : 1;
+    if (depth === 0) return src.slice(start, re.lastIndex);
+  }
+  return "";
+}
+
+function pageHead(title, desc, slug) {
+  let h = headBlock;
+  h = h.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+  h = h
+    .split(
+      'content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only."'
+    )
+    .join(`content="${desc}"`);
+  h = h
+    .split('content="Billy247 – Online Cricket & Casino ID Provider in India"')
+    .join(`content="${title}"`);
+  h = h.replace(
+    '<link rel="canonical" href="https://www.billy247.shop/">',
+    `<link rel="canonical" href="https://www.billy247.shop/${slug}">`
+  );
+  h = h.replace(
+    '<meta property="og:url" content="https://www.billy247.shop/">',
+    `<meta property="og:url" content="https://www.billy247.shop/${slug}">`
+  );
+  return h.replace("</head>", `${PAGE_CSS}</head>`);
+}
+
+// Pushes page content clear of the fixed header; keeps text readable.
+const PAGE_CSS = `<style id="static-page-css">
+.static-page{padding:140px 0 60px}
+.static-page h1.elementor-heading-title{margin:0 0 24px}
+.static-page h2,.static-page h3{margin:28px 0 10px}
+.static-page p{margin:0 0 14px;line-height:1.7}
+.static-page ul{margin:0 0 14px 22px}
+.static-page a{text-decoration:underline}
+.static-page .elementor-button{display:inline-block;background:linear-gradient(135deg,#9E2309 0%,#EB2800 100%);color:#fff;padding:14px 30px;border-radius:6px;font-weight:600;text-decoration:none;margin:6px 0 10px}
+.static-page .elementor-button:hover{color:#fff;opacity:.92}
+@media (max-width:767px){.static-page{padding:110px 0 40px}}
+</style>`;
+
+const SHELL_OPEN =
+  '<div id="content" class="site-content"><div class="ast-container"><div id="primary" class="content-area primary">' +
+  '<main id="main" class="site-main"><article class="page type-page status-publish ast-article-single">' +
+  '<div class="entry-content clear"><div class="elementor">';
+const SHELL_CLOSE = "</div></div></article></main></div></div></div>";
+const pageSection = (inner) =>
+  `<section class="elementor-section elementor-top-section elementor-section-boxed elementor-section-height-default static-page">` +
+  `<div class="elementor-container elementor-column-gap-default"><div class="elementor-column elementor-col-100">` +
+  `<div class="elementor-widget-wrap elementor-element-populated">${inner}</div></div></div></section>`;
+
+function writePage(slug, title, desc, innerHtml) {
+  const doc = [
+    "<!DOCTYPE html>",
+    '<html lang="en-IN">',
+    pageHead(title, desc, slug),
+    headerBlock,
+    SHELL_OPEN + innerHtml + SHELL_CLOSE,
+    footerBlock,
+  ]
+    .join("\n")
+    // Asset refs must resolve from the web root on both /x and /x/ URL forms
+    .replace(/(["'(])\.?\/?assets\//g, "$1/assets/");
+  fs.mkdirSync(path.join(ROOT, slug), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, slug, "index.html"), doc, "utf8");
+  console.log(`${slug}/index.html written`);
+}
+
+// FAQs: reuse the homepage's real accordion (already converted to CSS-only radios)
+const faqSection = extractTag(
+  html,
+  '<section class="elementor-section elementor-top-section elementor-element elementor-element-e34e955',
+  "section"
+).replace(
+  '<h2 class="elementor-heading-title elementor-size-default">FAQs</h2>',
+  '<h1 class="elementor-heading-title elementor-size-default">Frequently Asked Questions</h1>'
+);
+
+writePage(
+  "contact-us",
+  "Contact Us – Billy247",
+  "Contact the Billy247 support team 24/7 on WhatsApp. Get help with your online cricket and casino ID, deposits and withdrawals.",
+  pageSection(`<h1 class="elementor-heading-title elementor-size-default">Contact Us</h1>
+<div class="elementor-widget-text-editor">
+<p>Have a question about your Billy247 ID? Our support team is available 24 hours a day, 7 days a week. The fastest way to reach us is on WhatsApp – we usually reply within minutes.</p>
+<p><a class="elementor-button" href="https://walink.me/billy247" target="_blank" rel="nofollow sponsored noopener">Chat with us on WhatsApp</a></p>
+<h2>How we can help</h2>
+<ul>
+<li>New ID registration for cricket, casino and live games</li>
+<li>Deposit and withdrawal assistance – most withdrawals complete within 15 minutes</li>
+<li>Bonus queries, including the 3% deposit bonus and referral rewards</li>
+<li>Account, login and technical support</li>
+</ul>
+<p><strong>Note:</strong> Billy247 is strictly for users aged 18 and over.</p>
+</div>`)
+);
+
+writePage(
+  "faqs",
+  "Frequently Asked Questions – Billy247",
+  "Answers to common questions about Billy247 – safety, withdrawals, bonuses and how to get your online cricket and casino ID.",
+  `<div class="static-page">${faqSection}</div>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is billy247 safe?","acceptedAnswer":{"@type":"Answer","text":"At Billy247, we offer the best online betting ID to keep your gambling secure and safe. We guarantee the highest standards of security and privacy, so you can enjoy the thrill of betting with confidence."}},
+{"@type":"Question","name":"How to win as an aviator?","acceptedAnswer":{"@type":"Answer","text":"To win in Aviator, you must double your bet after each loss until you eventually win. This method works best when playing with even money bets. Fibonacci System: The Fibonacci betting system is great for Aviator because it is based on the famous Fibonacci sequence."}},
+{"@type":"Question","name":"Is billy247 real or fake?","acceptedAnswer":{"@type":"Answer","text":"Billy247 is totally real. For all your online gaming requirements, there is a one-stop shop with the Billy247 app for Android. A range of athletic events, slot machines, tables, and even esports may all be bet on."}},
+{"@type":"Question","name":"What are the benefits of billy247?","acceptedAnswer":{"@type":"Answer","text":"Slot machines, traditional table games, virtual sports, and other forms of gambling are all available. Gambling may be easily accessed through mobile devices, with exciting extras and live broadcasts of sports and e-sports competitions."}},
+{"@type":"Question","name":"What is billy247 about?","acceptedAnswer":{"@type":"Answer","text":"Billy247 is an online sports betting and gambling platform. It offers a wide range of betting options, including sports betting, casino games, fantasy games and more."}},
+{"@type":"Question","name":"How to withdraw my billy247 bonus?","acceptedAnswer":{"@type":"Answer","text":"Bonus withdrawal from the app/website is a simple process. Users may need to comply with limitations, such as wagering a certain amount or meeting other requirements, before bonus funds may be withdrawn."}},
+{"@type":"Question","name":"How long does billy247 take to withdraw?","acceptedAnswer":{"@type":"Answer","text":"You can withdraw money in 15 minutes."}},
+{"@type":"Question","name":"Can I play casinos online?","acceptedAnswer":{"@type":"Answer","text":"Yes, you can play casino on a licensed platform like billy247 and withdraw money straight in your bank account within 15 minutes."}}
+]}</script>`
+);
+
+writePage(
+  "privacy-policy",
+  "Privacy Policy – Billy247",
+  "Read the Billy247 privacy policy – how we collect, use and protect your information when you use our online cricket and casino ID service.",
+  pageSection(`<h1 class="elementor-heading-title elementor-size-default">Privacy Policy</h1>
+<div class="elementor-widget-text-editor">
+<p><em>Last updated: December 2026</em></p>
+<p>Billy247 ("we", "us", "our") respects your privacy. This policy explains what information we collect when you use https://www.billy247.shop, and how we use and protect it.</p>
+<h2>Information we collect</h2>
+<ul>
+<li>Contact details you share with us, such as your WhatsApp number when you request an ID or contact support</li>
+<li>Account and transaction information needed to manage deposits, bonuses and withdrawals</li>
+<li>Basic technical data such as device type, browser and pages visited, used to keep the site working and improve it</li>
+</ul>
+<h2>How we use your information</h2>
+<ul>
+<li>To create and manage your Billy247 ID and process deposits and withdrawals</li>
+<li>To provide 24/7 customer support, including over WhatsApp</li>
+<li>To tell you about bonuses, offers and service updates (you can opt out at any time)</li>
+<li>To keep the site secure, prevent fraud and meet legal obligations</li>
+</ul>
+<h2>Sharing your information</h2>
+<p>We do not sell your personal information. We only share it with the gaming and payment partners needed to operate your ID, and with authorities where the law requires it.</p>
+<h2>Cookies</h2>
+<p>The site may use cookies and similar technologies to remember your preferences and understand how the site is used. You can disable cookies in your browser, though some parts of the site may then work less well.</p>
+<h2>Security</h2>
+<p>We use encrypted connections and access controls to protect your data. No online service can be guaranteed 100% secure, but we work to industry standards to keep your information safe.</p>
+<h2>Your choices</h2>
+<p>You can ask us at any time to access, correct or delete the personal information we hold about you by contacting support on WhatsApp.</p>
+<h2>Age restriction</h2>
+<p>Billy247 is strictly for users aged 18 and over. We do not knowingly collect information from minors.</p>
+<h2>Changes to this policy</h2>
+<p>We may update this policy from time to time. The latest version is always published on this page.</p>
+<h2>Contact</h2>
+<p>Questions about this policy? Message us any time on <a href="https://walink.me/billy247" target="_blank" rel="nofollow sponsored noopener">WhatsApp</a>.</p>
+</div>`)
+);
+
+// ---------- 6. Report ----------
 const leftoverScripts = (html.match(/<script/gi) || []).length;
 const remoteRefs = (html.match(/(?:src|href)=["']https?:\/\/[^"']*["']/gi) || []);
 console.log("index.html written:", (html.length / 1024).toFixed(1) + "KB");

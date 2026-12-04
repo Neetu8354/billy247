@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/((?!assets/|sitemap\\.xml|robots\\.txt|favicon\\.ico).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|contact-us|faqs|privacy-policy|sitemap\\.xml|robots\\.txt|favicon\\.ico).*)", "destination": "/index.html" }
   ]
 }
