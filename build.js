@@ -424,6 +424,10 @@ html,body{overflow-x:hidden}
 </head>`;
 html = html.replace(/<\/head>/i, overrides);
 
+// Asset URLs must resolve from the site root - pages served at subpaths
+// (/faqs/, /contact-us/) would otherwise look for /faqs/assets/*
+html = html.replace(/(["'(= ])\.?\/?assets\//g, "$1/assets/");
+
 fs.writeFileSync(OUT, html, "utf8");
 
 // ---------- 4. Report ----------
