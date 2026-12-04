@@ -218,19 +218,30 @@ html = html.replace(/\belementor-invisible\b/g, "");
 
 // FAQ accordions: EAEL toggles .active via JS. Convert each item to a native
 // <details>/<summary> - keyboard accessible, crawlable, and works with zero
-// scripts. The header div becomes the <summary>; content divs stay as-is.
+// scripts. Walk each .eael-accordion-list div with balanced-tag matching so
+// the element's own </div> becomes </details> (stray </div>s would otherwise
+// close ancestor containers and leak every item up the tree).
 let faqN = 0;
-html = html.replace(
-  /<div class="eael-accordion-list">\s*<div\b([^>]*\beael-accordion-header[^>]*)>/g,
-  (m, attrs) => {
-    faqN++;
-    attrs = attrs.replace(/\s+tabindex="[^"]*"/, "");
-    return `<details class="eael-accordion-list"><summary${attrs}>`;
+html = (() => {
+  const marker = '<div class="eael-accordion-list">';
+  let i = html.indexOf(marker);
+  while (i !== -1) {
+    const end = tagEnd(html, i, "div");
+    let item = html.slice(i, end);
+    item = item.replace(
+      /^<div class="eael-accordion-list">\s*<div\b([^>]*\beael-accordion-header[^>]*)>([\s\S]*?)<\/div>/,
+      (m, attrs, inner) => {
+        faqN++;
+        attrs = attrs.replace(/\s+tabindex="[^"]*"/, "");
+        return `<details class="eael-accordion-list"><summary${attrs}>${inner}</summary>`;
+      }
+    );
+    item = item.replace(/<\/div>\s*$/, "</details>");
+    html = html.slice(0, i) + item + html.slice(end);
+    i = html.indexOf(marker, i + item.length);
   }
-);
-// The old header </div> closes the <summary> - it's the last </div> before each
-// .eael-accordion-content div inside a <details> list.
-html = html.replace(/<\/div>(\s*<div\b[^>]*class="eael-accordion-content)/g, "</summary>$1");
+  return html;
+})();
 console.log("faq items converted:", faqN);
 
 // ---------- Heading structure ----------
@@ -724,7 +735,7 @@ const PAGE_CSS = `<style id="static-page-css">
 const SHELL_OPEN =
   '<div id="content" class="site-content"><div class="ast-container"><div id="primary" class="content-area primary">' +
   '<main id="main" class="site-main"><article class="page type-page status-publish ast-article-single">' +
-  '<div class="entry-content clear"><div class="elementor">';
+  '<div class="entry-content clear"><div class="elementor elementor-237">';
 const SHELL_CLOSE = "</div></div></article></main></div></div></div>";
 const pageSection = (inner) =>
   `<section class="elementor-section elementor-top-section elementor-section-boxed elementor-section-height-default static-page">` +
