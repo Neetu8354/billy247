@@ -89,7 +89,7 @@ for (const f of fs.readdirSync(ASSET_DST)) {
   const p = path.join(ASSET_DST, f);
   let css = fs.readFileSync(p, "utf8");
   css = css.replace(/url\((['"]?)https?:\/\/[^)"']*\/([^/)'"]+)\1\)/g, (m, q, base) =>
-    localFiles.has(base) ? `url(${q}./${webpVariant(base)}${q})` : m
+    localFiles.has(webpVariant(base)) ? `url(${q}./${webpVariant(base)}${q})` : m
   );
   // local url() that still names the old raster file -> webp
   css = css.replace(/url\((['"]?)\.\/([^/)'"]+\.(?:png|jpe?g|gif))\1\)/g, (m, q, base) =>
@@ -318,7 +318,7 @@ html = html.replace(/\s(?:data-)?srcset=["'][^"']*["']/gi, "");
 
 // Remote url()/src on billy247.com -> local assets/<basename> when the file was downloaded
 html = html.replace(/(src=|url\(\s*)["']?https?:\/\/[^"')\s]*\/([^/"')\s]+)["']?/gi, (m, prefix, base) =>
-  localFiles.has(base) ? `${prefix}"assets/${base}"` : m
+  localFiles.has(webpVariant(base)) ? `${prefix}"assets/${webpVariant(base)}"` : m
 );
 // Remote refs rewritten above may still carry old raster extensions
 html = html.replace(/(assets\/[^"')\s>]+)\.(png|jpe?g|gif)(?=["')\s>?])/gi, (m, base) =>
