@@ -582,7 +582,7 @@ if (wcuFirst) {
 // ---------- 3. SEO ----------
 html = html.replace(
   "<title>Billy247</title>",
-  "<title>Billy247 \u2013 Online Cricket &amp; Casino ID Provider in India</title>"
+  "<title>Online Cricket Betting &amp; Casino Games | Billy247.shop</title>"
 );
 // First visible heading becomes the single H1; the ambassador line stays as
 // styled normal text (H2 is reserved for main sections; "BOhemia" typo fixed)
@@ -606,7 +606,7 @@ const overrides = `
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Billy247">
 <meta property="og:locale" content="en_IN">
-<meta property="og:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
+<meta property="og:title" content="Online Cricket Betting & Casino Games | Billy247.shop">
 <meta property="og:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <meta property="og:url" content="https://www.billy247.shop/">
 <meta property="og:image" content="https://www.billy247.shop/assets/og-billy247.jpg">
@@ -615,7 +615,7 @@ const overrides = `
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
+<meta name="twitter:title" content="Online Cricket Betting & Casino Games | Billy247.shop">
 <meta name="twitter:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <meta name="twitter:image" content="https://www.billy247.shop/assets/og-billy247.jpg">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.billy247.shop/#organization","name":"Billy247","url":"https://www.billy247.shop/","logo":{"@type":"ImageObject","@id":"https://www.billy247.shop/#logo","url":"https://www.billy247.shop/assets/logo-512.png","width":512,"height":512},"sameAs":["${SOCIAL.whatsapp}"${SOCIAL.facebook !== SOCIAL.whatsapp ? `,"${SOCIAL.facebook}"` : ""}${SOCIAL.instagram !== SOCIAL.whatsapp ? `,"${SOCIAL.instagram}"` : ""}${SOCIAL.telegram !== SOCIAL.whatsapp ? `,"${SOCIAL.telegram}"` : ""}],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}},{"@type":"WebSite","@id":"https://www.billy247.shop/#website","name":"Billy247","alternateName":"Billy247 - Online Cricket & Casino ID Provider","url":"https://www.billy247.shop/","publisher":{"@id":"https://www.billy247.shop/#organization"}}]}</script>
@@ -720,7 +720,7 @@ function pageHead(title, desc, slug) {
     )
     .join(`content="${desc}"`);
   h = h
-    .split('content="Billy247 – Online Cricket & Casino ID Provider in India"')
+    .split('content="Online Cricket Betting & Casino Games | Billy247.shop"')
     .join(`content="${title}"`);
   h = h.replace(
     '<link rel="canonical" href="https://www.billy247.shop/">',
