@@ -430,7 +430,142 @@ html = html.replace(/(["'(= ])\.?\/?assets\//g, "$1/assets/");
 
 fs.writeFileSync(OUT, html, "utf8");
 
-// ---------- 4. Report ----------
+// ---------- 5. Inner pages (/contact-us/, /faqs/, /privacy-policy/) ----------
+// The static build only has the homepage; these URLs fell through to it via the
+// SPA fallback. Rebuild them from the Wayback originals in pages/<slug>.html:
+// reuse the finished homepage shell (head, header, footer, nav) and swap in
+// each page's <div data-elementor-type="wp-page"> subtree.
+// Some per-page post CSS/icons were never archived - page CSS that did survive
+// ships in assets/ (post-119.css); missing contact icons become Font Awesome
+// glyphs; the dead Elementor POST form becomes the WhatsApp CTA.
+const PAGES_DIR = path.join(ROOT, "pages");
+const PAGES = [
+  { slug: "contact-us", file: "contact-us.html", css: ["post-119.css"],
+    title: "Contact Us \u2013 Billy247",
+    desc: "Have a question or need assistance? Contact Billy247 on WhatsApp, phone or email. 24/7 support." },
+  { slug: "faqs", file: "faqs.html", css: [],
+    title: "FAQs \u2013 Billy247",
+    desc: "Answers to common questions about Billy247 IDs, deposits, withdrawals and support." },
+  { slug: "privacy-policy", file: "privacy-policy.html", css: [],
+    title: "Privacy Policy \u2013 Billy247",
+    desc: "How Billy247 collects, uses and protects your information." },
+];
+
+// Balanced-<div> extraction: returns the full subtree of the first
+// <div data-elementor-type="wp-page"> in the document.
+function extractElementorPage(doc) {
+  const start = doc.search(/<div data-elementor-type="wp-page"/);
+  if (start < 0) return "";
+  const re = /<div\b[^>]*>|<\/div\s*>/g;
+  re.lastIndex = start;
+  let depth = 0, m;
+  while ((m = re.exec(doc))) {
+    depth += m[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return doc.slice(start, re.lastIndex);
+  }
+  return "";
+}
+
+const homePageDiv = extractElementorPage(html);
+const homeDivStart = html.indexOf(homePageDiv);
+
+// Archived upload filename -> shipped asset name (WP "-1" dupes of known files)
+const PAGE_IMG = {
+  "Untitled-design4-1.gif": "billy247-logo.webp",
+  "Untitled-design4.gif": "billy247-logo.webp",
+  "300kb-1.gif": "whatsapp-cta.webp",
+  "300kb.gif": "whatsapp-cta.webp",
+  "Screenshot-2023-08-16-180705.png": "money-guarantee.webp",
+};
+// Never archived anywhere -> Font Awesome equivalents (all.min.css is bundled)
+const ICON_IMG = {
+  "telephone-2-1.png": "fa-phone",
+  "telegram-1.png": "fa-envelope",
+  "globe-1.png": "fa-globe",
+};
+
+for (const p of PAGES) {
+  let c = extractElementorPage(fs.readFileSync(path.join(PAGES_DIR, p.file), "utf8"));
+  if (!c) { console.log(`skip ${p.slug}: no wp-page div`); continue; }
+
+  c = c.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
+  c = c.replace(/<script\b[^>]*\/>/gi, "");
+  c = c.replace(/\s(?:data-)?srcset=["'][^"']*["']/gi, "");
+  c = c.replace(/\belementor-invisible\b/g, "");
+
+  // Missing contact icons -> FA glyphs (before the generic remote-src pass)
+  c = c.replace(/<img\b[^>]*src="https?:\/\/[^"']*\/([^/"']+)"[^>]*>/gi, (m, base) =>
+    ICON_IMG[base] ? `<i class="fas ${ICON_IMG[base]}" aria-hidden="true" style="font-size:96px;color:#EB2800"></i>` : m
+  );
+
+  // Remote upload src/url() -> /assets/<file> (webp variant wins; PAGE_IMG maps dupes)
+  c = c.replace(/(src=|url\(\s*)["']?https?:\/\/[^"')\s]*\/([^/"')\s]+)["']?/gi, (m, prefix, base) => {
+    const local = PAGE_IMG[base] || (localFiles.has(webpVariant(base)) ? webpVariant(base) : null);
+    return local ? `${prefix}"/assets/${local}"` : m;
+  });
+
+  // Elementor form posts via WP admin-ajax - dead on static hosting. The page
+  // already lists phone/email; swap the form for the WhatsApp CTA.
+  c = c.replace(/<form\b[\s\S]*?<\/form\s*>/gi,
+    '<p style="text-align:center"><a class="elementor-button elementor-size-sm" href="https://walink.me/billy247">Chat on WhatsApp</a></p>');
+
+  // FAQ accordions -> radio+label (same transform as the homepage)
+  const pageAcc = [];
+  const pageAccRe = /<div class="eael-adv-accordion"[^>]*id="eael-adv-accordion-([a-z0-9]+)"/gi;
+  let pam;
+  while ((pam = pageAccRe.exec(c))) pageAcc.push({ id: pam[1], pos: pam.index });
+  let pageFaqN = 0;
+  c = c.replace(
+    /(<div class="eael-accordion-list">)\s*(<div\b(?=[^>]*elementor-tab-title)(?=[^>]*eael-accordion-header)[^>]*>)/g,
+    (match, listOpen, headerOpen, offset) => {
+      const gid = (pageAcc.filter((g) => g.pos < offset).pop() || {}).id || "x";
+      pageFaqN++;
+      const fid = `pfq-${gid}-${pageFaqN}`;
+      return `${listOpen}<input type="radio" class="faq-radio faq-on" name="faq-${gid}" id="${fid}"><input type="radio" class="faq-radio faq-off" name="faq-${gid}" id="${fid}-off">${headerOpen}<label class="faq-hit" for="${fid}"></label><label class="faq-hit faq-hit-close" for="${fid}-off"></label>`;
+    }
+  );
+
+  c = c.split("gurantee").join("guarantee").split("© 2023").join("© 2026").split("<p></p>").join("");
+
+  // Same link policy as the homepage
+  c = c.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
+  c = c.replace(/<a\b([^>]*?)\bhref=["']([^"']*)["']/gi, (m, attrs, url) => {
+    if (/^https:\/\/walink\.me\//.test(url)) return `<a${attrs}href="${url}"`;
+    if (/^https:\/\/billy247\.com\//.test(url)) return `<a${attrs}href="${url}"`;
+    if (new RegExp("^https?://" + EXCH).test(url)) return `<a${attrs}href="${url}"`;
+    if (url.startsWith("#")) return `<a${attrs}href="${url}"`;
+    return `<a${attrs}`;
+  });
+  c = c.replace(/(<a\b(?=[^>]*href="https:\/\/walink\.me\/)[^>]*?)>/g,
+    '$1 target="_blank" rel="nofollow sponsored noopener">');
+  c = c.replace(new RegExp("(<a\\b(?=[^>]*href=\"https?://" + EXCH + ")[^>]*?)>", "g"),
+    '$1 target="_blank" rel="noopener">');
+
+  // Swap into the homepage shell + per-page head values
+  const idMatch = c.match(/data-elementor-id="(\d+)"/);
+  let page = html.slice(0, homeDivStart) + c + html.slice(homeDivStart + homePageDiv.length);
+  if (idMatch) {
+    page = page.replace(/page-id-\d+/, `page-id-${idMatch[1]}`)
+               .replace(/elementor-page-\d+/, `elementor-page-${idMatch[1]}`);
+  }
+  page = page.replace(/<title>[^<]*<\/title>/, `<title>${p.title}</title>`);
+  page = page.replace(/(<link rel="canonical" href=")https:\/\/billy247\.com\//,
+    `$1https://billy247.com/${p.slug}/`);
+  page = page.replace(/(<meta property="og:url" content=")https:\/\/billy247\.com\//,
+    `$1https://billy247.com/${p.slug}/`);
+  page = page.split("Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.").join(p.desc);
+  for (const css of p.css) {
+    page = page.replace('<link rel="stylesheet" href="/assets/site.min.css">',
+      `<link rel="stylesheet" href="/assets/site.min.css">\n<link rel="stylesheet" href="/assets/${css}">`);
+  }
+
+  const dir = path.join(ROOT, p.slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), page, "utf8");
+  console.log(`${p.slug}/index.html written (${(page.length / 1024).toFixed(0)}KB${pageFaqN ? `, ${pageFaqN} faq items` : ""})`);
+}
+
+// ---------- 6. Report ----------
 const leftoverScripts = (html.match(/<script/gi) || []).length;
 const remoteRefs = (html.match(/(?:src|href)=["']https?:\/\/[^"']*["']/gi) || []);
 console.log("index.html written:", (html.length / 1024).toFixed(1) + "KB");
