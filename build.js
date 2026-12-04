@@ -28,16 +28,41 @@ const renameMap = {
   "download.webp": "skyexch-logo.webp",
   "300kb.webp": "whatsapp-cta.webp",
   "Screenshot-2023-08-16-180705.webp": "money-guarantee.webp",
+  // audit §3.8: meaningful hyphenated names for hashed/scraped files
+  "BVDZ.webp": "casino-neon-sign.webp",
+  "469a3ef1c70cf5c86e3abbaf4e23c7021b86537c307a29-n6z9b9_fw658.webp": "slot-machine-777.webp",
+  "776fd9cbfc017d83b409fc2781bebb15-removebg-preview.webp": "bohemia-ambassador.webp",
+  "1676192983_bronk-club-p-pozdravlenie-s-viigrishem-pinterest-12_prev_ui-removebg-preview-1.webp": "weekly-winner.webp",
+  "Cricket-Ball-PNG-HD2.webp": "cricket-ball.webp",
+  // audit §3.9: videos get descriptive names too
+  "SaveInsta.App-3043701227851815888_56999894882.mp4": "celebrity-video-1.mp4",
+  "SaveInsta.App-3043701227851815888_56999894882-poster.webp": "celebrity-video-1-poster.webp",
+  "SaveInsta.App-3051763386955512012.mp4": "celebrity-video-2.mp4",
+  "SaveInsta.App-3051763386955512012-poster.webp": "celebrity-video-2-poster.webp",
+  "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
+  "SaveInsta.App-3055391803638651109_56999894882-poster.webp": "celebrity-video-3-poster.webp",
 };
 
 // filenames as they appear in the saved .htm -> shipped filename
 const htmlRenameMap = {
   "Untitled-design4.gif": "billy247-logo.webp",
+  "Untitled-design4.webp": "billy247-logo.webp",
   "image-1.png": "billyexch9-logo.webp",
   "logo-2-1.png": "billy777-logo.webp",
   "download.png": "skyexch-logo.webp",
   "300kb.gif": "whatsapp-cta.webp",
   "Screenshot-2023-08-16-180705.png": "money-guarantee.webp",
+  "BVDZ.webp": "casino-neon-sign.webp",
+  "BVDZ.gif": "casino-neon-sign.webp",
+  "469a3ef1c70cf5c86e3abbaf4e23c7021b86537c307a29-n6z9b9_fw658.webp": "slot-machine-777.webp",
+  "469a3ef1c70cf5c86e3abbaf4e23c7021b86537c307a29-n6z9b9_fw658.gif": "slot-machine-777.webp",
+  "776fd9cbfc017d83b409fc2781bebb15-removebg-preview.webp": "bohemia-ambassador.webp",
+  "1676192983_bronk-club-p-pozdravlenie-s-viigrishem-pinterest-12_prev_ui-removebg-preview-1.webp": "weekly-winner.webp",
+  "Cricket-Ball-PNG-HD2.webp": "cricket-ball.webp",
+  "Cricket-Ball-PNG-HD2.png": "cricket-ball.webp",
+  "SaveInsta.App-3043701227851815888_56999894882.mp4": "celebrity-video-1.mp4",
+  "SaveInsta.App-3051763386955512012.mp4": "celebrity-video-2.mp4",
+  "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
 };
 
 // Unused/bloat files skipped when populating assets/
@@ -82,7 +107,8 @@ fs.writeFileSync(faCss, fs.readFileSync(faCss, "utf8").split("../webfonts/").joi
 const localFiles = new Set(fs.readdirSync(ASSET_DST));
 const webpVariant = (base) => {
   const w = base.replace(/\.(png|jpe?g|gif)$/i, ".webp");
-  return localFiles.has(w) ? w : base;
+  const pick = localFiles.has(w) ? w : base;
+  return renameMap[pick] || pick;
 };
 for (const f of fs.readdirSync(ASSET_DST)) {
   if (!f.endsWith(".css")) continue;
@@ -138,6 +164,7 @@ html = html.replace(/<link\b[^>]*href=["'][^"']*styles\.css["'][^>]*>/gi, "");
 html = html.replace(/<link\b[^>]*rel=["'](?:alternate|shortlink|EditURI|wlwmanifest|https:\/\/api\.w\.org\/)["'][^>]*>/gi, "");
 html = html.replace(/<link\b[^>]*rel=["'](?:dns-prefetch|preconnect|preload|prefetch|pingback)["'][^>]*>/gi, "");
 html = html.replace(/<meta\b[^>]*name=["']generator["'][^>]*>/gi, "");
+html = html.replace(/<meta\b[^>]*name=["']robots["'][^>]*>/gi, "");
 // Remote favicon / tile-image tags -> drop (page already has a data: favicon).
 // Canonical is kept - it points at the original site.
 html = html.replace(/<link\b[^>]*rel=["'](?:icon|apple-touch-icon|mask-icon|shortcut icon)["'][^>]*href=["']https?:\/\/[^"']*["'][^>]*>/gi, "");
@@ -194,16 +221,29 @@ html = html.replace(
 // Capture-viewport width baked into stretched sections
 html = html.split("width: 1911px").join("width: 100%");
 
-// Ticker <ul>: same items repeated ~6x + empty <li> spacers -> 2 copies for the loop
+// Ticker <ul>: same items repeated ~6x + empty <li> spacers -> 1 copy + a
+// single aria-hidden clone for the seamless loop (audit §3.7)
 html = html.replace(/<div class="ticker">\s*<ul>([\s\S]*?)<\/ul>/g, (m, inner) => {
   const items = [...inner.matchAll(/<li>([\s\S]*?)<\/li>/g)]
     .map((x) => x[1].trim()).filter(Boolean);
   const uniq = [...new Set(items)];
-  return `<div class="ticker"><ul>${uniq.concat(uniq).map((t) => `<li>${t}</li>`).join("")}</ul>`;
+  return `<div class="ticker"><ul>${uniq.map((t) => `<li>${t}</li>`).join("")}${uniq.map((t) => `<li aria-hidden="true">${t}</li>`).join("")}</ul>`;
 });
 
 // "licensed" claim is unverifiable (audit) - soften to "trusted"
 html = html.split("licensed platform").join("trusted platform");
+
+// Audit §3.6/§3.17: remove betting-system advice + soften absolute claims
+const CLAIM_FIXES = [
+  ["To win in Aviator, you must double your bet after each loss until you eventually win. This method works best when playing with even money bets. Fibonacci System: The Fibonacci betting system is great for Aviator because it is based on the famous Fibonacci sequence.",
+   "Aviator is a game of chance, and no betting system can guarantee a win. Set a deposit limit before you play, never chase losses, and only play with money you can afford to lose. 18+ only."],
+  ["Billy247 is totally real.", "Billy247 is a working betting ID provider."],
+  ["we guarantee the highest standards of security and privacy", "we follow strict security and privacy practices"],
+  ["We guarantee the highest standards of security and privacy", "We follow strict security and privacy practices"],
+  ["You can withdraw money in 15 minutes.", "Withdrawals are usually processed within 15 minutes."],
+  ["withdraw money straight in your bank account within 15 minutes", "withdraw money straight to your bank account"],
+];
+for (const [a, b] of CLAIM_FIXES) html = html.split(a).join(b);
 
 // ---------- Internal navigation (audit: crawlable architecture) ----------
 // A small nav bar at the top of the content area on every page, plus the
@@ -283,6 +323,22 @@ html = html.replace(/(<a\b(?=[^>]*href="https:\/\/walink\.me\/)[^>]*?)>/g,
   '$1 target="_blank" rel="nofollow sponsored noopener">');
 html = html.replace(/(<a\b(?=[^>]*href="https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com)\/)[^>]*?)>/g,
   '$1 target="_blank" rel="noopener">');
+
+// Premium-site tile captions still point at walink while their logo image links
+// to /exchanges/<slug>/ (audit §3.3: image and text links must agree)
+const TILE_SLUG = {
+  "taj 777": "taj777", "taj777": "taj777", "billyexch9": "billyexch9",
+  "billy777": "billy777", "d247": "d247", "diamondexch": "diamondexch",
+  "lords exch": "lordsexch", "ten exch": "tenexch", "skyexch": "skyexch",
+  "world 7": "world7", "world7": "world7",
+};
+html = html.replace(
+  /<a\b[^>]*href="https:\/\/walink\.me\/billy247"[^>]*>([^<]{2,20})<\/a>/g,
+  (m, label) => {
+    const s = TILE_SLUG[label.trim().toLowerCase()];
+    return s ? `<a href="/exchanges/${s}/">${label}</a>` : m;
+  }
+);
 
 // Drop the entrance-animation hidden state so nothing stays invisible without JS
 html = html.replace(/\belementor-invisible\b/g, "");
@@ -365,6 +421,11 @@ html = html.split("<title>Custom Ticker</title>").join("");
 // Typos + footer year
 html = html.split("gurantee").join("guarantee");
 html = html.split("© 2023").join("© 2026");
+// 18+ notice + risk statement required for a gambling site (audit §3.17)
+html = html.replace(
+  "<p>Only for 18+ Billy247 © 2026. &nbsp;</p>",
+  "<p>Only for 18+. Gambling involves financial risk. Play responsibly. Billy247 © 2026. &nbsp;</p>"
+);
 // Empty <p></p> inside FAQ accordion content
 html = html.split("<p></p>").join("");
 // Same markup for every FAQ title: <h3>, not mixed <p>/<span> (audit: FAQ
@@ -381,8 +442,11 @@ for (const [oldN, newN] of Object.entries(htmlRenameMap)) {
 }
 
 // Raster refs (.png/.jpg/.jpeg/.gif) -> the converted .webp that now ships in assets/
+// (renameMap covers files shipped under a different name)
 html = html.replace(/(assets\/[^"')\s>]+)\.(png|jpe?g|gif)(?=["')\s>?])/gi, (m, base, ext) =>
-  localFiles.has(`${path.basename(base)}.webp`) ? `${base}.webp` : m
+  localFiles.has(`${path.basename(base)}.webp`) ? `${base}.webp`
+  : localFiles.has(renameMap[`${path.basename(base)}.webp`]) ? `assets/${renameMap[`${path.basename(base)}.webp`]}`
+  : m
 );
 
 // ---------- Image alt text ----------
@@ -398,10 +462,10 @@ const ALTS = {
   "skyexch-logo.webp": "SkyExch exchange logo",
   "World.webp": "World7 exchange logo",
   "whatsapp-cta.webp": "Get an ID instantly on WhatsApp",
-  "776fd9cbfc017d83b409fc2781bebb15-removebg-preview.webp": "Bohemia - Billy247 brand ambassador",
+  "bohemia-ambassador.webp": "Bohemia - Billy247 brand ambassador",
   "Object-06-1021x1024.webp": "Billy247 casino games",
   "money-guarantee.webp": "100% Money Guarantee badge",
-  "1676192983_bronk-club-p-pozdravlenie-s-viigrishem-pinterest-12_prev_ui-removebg-preview-1.webp": "Billy247 weekly winner",
+  "weekly-winner.webp": "Billy247 weekly winner",
   "bonus.webp": "3% deposit bonus icon",
   "24-hours.webp": "24/7 customer service icon",
   "collaboration.webp": "referral bonus icon",
@@ -413,10 +477,9 @@ const ALTS = {
   "live-1.webp": "live streaming icon",
   "customer-service-1.webp": "customer support icon",
   "casino-background-67ppr1q6d49pwpaz.webp": "Billy247 online casino games",
-  "banner-1.webp": "Cricket batsman playing a shot",
-  "BVDZ.webp": "Casino neon sign",
-  "Cricket-Ball-PNG-HD2.webp": "Cricket ball",
-  "469a3ef1c70cf5c86e3abbaf4e23c7021b86537c307a29-n6z9b9_fw658.webp": "Casino slot machine showing triple sevens",
+  "banner-1.webp": "Billy247 cricket and casino promotional banner",
+  "casino-neon-sign.webp": "CASINO neon sign - Billy247 live casino games",
+  "slot-machine-777.webp": "Billy247 live casino slot machine showing triple sevens",
 };
 for (const [file, alt] of Object.entries(ALTS)) {
   const re = new RegExp(`(<img\\b[^>]*src="\\./assets/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*?\\balt=")[^"]*"`, "g");
@@ -442,13 +505,24 @@ html = html.replace(
 );
 
 // Videos: no autoplay preload on page load - poster + lazy via preload="none"
+// (audit §3.9). playsinline + explicit dims keep layout stable (§3.11).
+const VIDEO_DIMS = {
+  "celebrity-video-1.mp4": [640, 1138],
+  "celebrity-video-2.mp4": [480, 854],
+  "celebrity-video-3.mp4": [480, 854],
+};
 html = html.replace(/<video\b[^>]*>/g, (m) => {
   const src = (m.match(/src="assets\/([^"]+\.mp4)"/) || [])[1];
   let v = m.replace(/\s*autoplay(?:="")?/i, "");
+  if (!/playsinline/i.test(v)) v = v.replace("<video", "<video playsinline");
   if (src) {
     const poster = src.replace(/\.mp4$/, "-poster.webp");
     if (localFiles.has(poster)) {
       v = v.replace("<video", `<video preload="none" poster="assets/${poster}"`);
+    }
+    const d = VIDEO_DIMS[src];
+    if (d && !/\bwidth=/.test(v)) {
+      v = v.replace("<video", `<video width="${d[0]}" height="${d[1]}"`);
     }
   }
   return v;
@@ -480,29 +554,32 @@ html = html.replace(
 const overrides = `
 <!-- billy247.com -->
 <meta name="google-site-verification" content="nYK3pl-lI61C0PloGsKs59HowB8OR6PFG01hEnw3E6I" />
+<meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="preload" as="image" href="/assets/casino-background-67ppr1q6d49pwpaz.webp" fetchpriority="high">
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/92zUtBhPNqw73oHt4D4h.woff2" crossorigin>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta property="og:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <meta property="og:url" content="https://billy247.com/">
-<meta property="og:image" content="https://billy247.com/assets/banner-1.png">
-<meta property="og:image:width" content="1600">
-<meta property="og:image:height" content="750">
+<meta property="og:image" content="https://billy247.com/assets/og-billy247-1200x630.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Billy247 cricket and casino ID provider">
 <meta property="og:site_name" content="Billy247">
 <meta property="og:locale" content="en_IN">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Billy247 – Online Cricket & Casino ID Provider in India">
 <meta name="twitter:description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
-<meta name="twitter:image" content="https://billy247.com/assets/banner-1.png">
+<meta name="twitter:image" content="https://billy247.com/assets/og-billy247-1200x630.jpg">
 <link rel="alternate" hreflang="en-IN" href="https://billy247.com/">
 <link rel="alternate" hreflang="x-default" href="https://billy247.com/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Billy247","url":"https://billy247.com/","logo":"https://billy247.com/assets/billy247-logo.webp","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Billy247","alternateName":"Billy247 - Online Cricket & Casino ID Provider","url":"https://billy247.com/"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://billy247.com/#org","name":"Billy247","url":"https://billy247.com/","logo":"https://billy247.com/assets/billy247-logo.webp","sameAs":["https://www.facebook.com/people/billy247wallet/100089475896293/","https://www.instagram.com/billy247.wallet/"],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://walink.me/billy247","availableLanguage":["en","hi"]}},{"@type":"WebSite","@id":"https://billy247.com/#website","url":"https://billy247.com/","name":"Billy247","publisher":{"@id":"https://billy247.com/#org"},"inLanguage":"en-IN"}]}</script>
 <style id="static-overrides">
 /* Ensure everything is visible with zero JS */
 .elementor-invisible,[data-elementor-invisible]{visibility:visible!important;opacity:1!important;transform:none!important;animation:none!important}
@@ -676,6 +753,7 @@ for (const p of PAGES) {
   );
 
   c = c.split("gurantee").join("guarantee").split("© 2023").join("© 2026").split("<p></p>").join("");
+  for (const [a, b] of CLAIM_FIXES) c = c.split(a).join(b);
 
   // FAQ titles -> h3 (same as homepage)
   c = c.replace(/<p class="eael-accordion-tab-title">([\s\S]*?)<\/p>/g,

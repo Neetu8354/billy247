@@ -104,6 +104,11 @@ within 15 minutes during support hours.</li>
 <h2>Bonuses</h2>
 <p>Bonus amounts (such as the deposit bonus) carry wagering requirements that
 are stated when the bonus is granted. Bonus abuse leads to bonus removal.</p>
+<h2>Money-back guarantee</h2>
+<p>Where a "100% money guarantee" promotion is running, it applies to the first
+deposit on a new ID only. Claims must be raised with support within 24 hours of
+the deposit, before any bets are placed, and are refunded to the original
+payment method. Gameplay losses are not covered.</p>
 <h2>Acceptable use</h2>
 <p>You may not use the service for money laundering, fraud or any unlawful
 purpose. We may suspend or close IDs involved in suspicious activity.</p>
