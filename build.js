@@ -567,7 +567,7 @@ html = html.replace(
 );
 
 // ---------- 4. Static + responsive overrides ----------
-// Analytics snippets go here once the IDs are provided (GA4/GTM/Clarity) -
+// Analytics snippets go here once the IDs are provided (GA4/GTM/Clarity).
 // the string is injected into <head> on the homepage AND every inner page.
 const ANALYTICS = "";
 const overrides = `
