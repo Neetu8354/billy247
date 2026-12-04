@@ -441,6 +441,20 @@ html = html.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, (a) => {
   return out;
 });
 
+// No real FB/IG/Telegram profiles yet - remove those icon links entirely
+// (they were placeholders pointing at the WhatsApp link). WhatsApp stays.
+// If real profile URLs arrive, drop this block and fill in SOCIAL.
+html = html.replace(
+  /<li class="elementor-icon-list-item[^"]*">(?:(?!<\/li>)[\s\S])*?\bfa-(?:facebook|instagram|telegram)[\s\S]*?<\/li>/g, ""
+);
+html = html.replace(
+  /<span class="elementor-grid-item">\s*<a\b(?:(?!<\/a>)[\s\S])*?elementor-social-icon-(?:facebook|instagram|telegram)[\s\S]*?<\/a>\s*<\/span>/g, ""
+);
+html = html.replace(
+  /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<i[^>]*class="[^"]*\bfa-(?:facebook-f|facebook|instagram|telegram-plane|telegram)\b[\s\S]*?<\/a>/g, ""
+);
+console.log("fb/ig/telegram anchors left:", (html.match(/\bfa-(?:facebook-f|facebook|instagram|telegram-plane|telegram)\b/g) || []).length);
+
 // ---------- Footer payment icons ----------
 // The footer icon-list carries 6 inline SVGs that all reuse the same ids
 // (clip0_2_2 / pattern0 / image0_2_2) - invalid HTML, and one embeds a ~30KB
