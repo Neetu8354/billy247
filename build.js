@@ -553,7 +553,7 @@ html = html.replace(
 // ---------- 4. Static + responsive overrides ----------
 const overrides = `
 <!-- billy247.com -->
-<meta name="google-site-verification" content="nYK3pl-lI61C0PloGsKs59HowB8OR6PFG01hEnw3E6I" />
+<meta name="google-site-verification" content="NFFplJbbKcF2DqMxka6uDH5w2YhpMlr4wNpMk8QMyo0" />
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="description" content="Get your Billy247 ID on WhatsApp. Cricket, live casino, instant deposits and fast withdrawals. 24/7 support. 18+ only.">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
