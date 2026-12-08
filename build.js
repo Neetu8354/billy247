@@ -41,6 +41,10 @@ const renameMap = {
   "SaveInsta.App-3051763386955512012-poster.webp": "celebrity-video-2-poster.webp",
   "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
   "SaveInsta.App-3055391803638651109_56999894882-poster.webp": "celebrity-video-3-poster.webp",
+  // audit r4 #11: generic names -> descriptive
+  "Tajj.webp": "taj777-logo.webp",
+  "World.webp": "world7-logo.webp",
+  "Object-06-1021x1024.webp": "floating-chips.webp",
 };
 
 // filenames as they appear in the saved .htm -> shipped filename
@@ -63,6 +67,12 @@ const htmlRenameMap = {
   "SaveInsta.App-3043701227851815888_56999894882.mp4": "celebrity-video-1.mp4",
   "SaveInsta.App-3051763386955512012.mp4": "celebrity-video-2.mp4",
   "SaveInsta.App-3055391803638651109_56999894882.mp4": "celebrity-video-3.mp4",
+  "Tajj.png": "taj777-logo.webp",
+  "Tajj.webp": "taj777-logo.webp",
+  "World.png": "world7-logo.webp",
+  "World.webp": "world7-logo.webp",
+  "Object-06-1021x1024.png": "floating-chips.webp",
+  "Object-06-1021x1024.webp": "floating-chips.webp",
 };
 
 // Unused/bloat files skipped when populating assets/
@@ -400,10 +410,10 @@ html = html.replace(/>Sign [Uu]p</g, ">Get ID on WhatsApp<");
 // Exchange-tile images whose <a> lost its href in classification -> link the
 // internal exchange page like the rest (audit #3: mobile Lords Exch tile)
 const LOGO_SLUG = {
-  "Tajj.webp": "taj777", "billyexch9-logo.webp": "billyexch9",
+  "taj777-logo.webp": "taj777", "billyexch9-logo.webp": "billyexch9",
   "billy777-logo.webp": "billy777", "D247.webp": "d247",
   "DiamondExch.webp": "diamondexch", "lord-Exch.webp": "lordsexch",
-  "TenExch.webp": "tenexch", "skyexch-logo.webp": "skyexch", "World.webp": "world7",
+  "TenExch.webp": "tenexch", "skyexch-logo.webp": "skyexch", "world7-logo.webp": "world7",
 };
 html = html.replace(
   /<a(?![^>]*\bhref=)([^>]*)>(\s*<img[^>]*src="[^"]*\/([A-Za-z0-9._-]+\.webp))/g,
@@ -619,7 +629,7 @@ html = html.replace(/(assets\/[^"')\s>]+)\.(png|jpe?g|gif)(?=["')\s>?])/gi, (m, 
 // ---------- Image alt text ----------
 const ALTS = {
   "billy247-logo.webp": "Billy247 logo",
-  "Tajj.webp": "TAJ777 exchange logo",
+  "taj777-logo.webp": "TAJ777 exchange logo",
   "billyexch9-logo.webp": "Billyexch9 exchange logo",
   "billy777-logo.webp": "Billy777 exchange logo",
   "D247.webp": "D247 exchange logo",
@@ -627,10 +637,10 @@ const ALTS = {
   "lord-Exch.webp": "Lords Exch exchange logo",
   "TenExch.webp": "Ten Exch exchange logo",
   "skyexch-logo.webp": "SkyExch exchange logo",
-  "World.webp": "World7 exchange logo",
+  "world7-logo.webp": "World7 exchange logo",
   "whatsapp-cta.webp": "Get an ID instantly on WhatsApp",
   "bohemia-ambassador.webp": "Bohemia - Billy247 brand ambassador",
-  "Object-06-1021x1024.webp": "Billy247 casino games",
+  "floating-chips.webp": "Billy247 casino chips",
   "money-guarantee.webp": "100% Money Guarantee badge",
   "weekly-winner.webp": "Billy247 weekly winner",
   "bonus.webp": "3% deposit bonus icon",
@@ -754,6 +764,99 @@ function faToSvg(doc) {
 }
 html = faToSvg(html);
 
+// ---------- Audit r4 ----------
+// Obsolete XFN profile link
+html = html.replace(/<link rel="profile"[^>]*>\s*/i, "");
+
+// #6: pixel-traced payment SVGs (4-33KB each) -> pre-generated WebP icons.
+// Order matches document order: PhonePe, UPI, BHIM, Airtel, Paytm, card.
+{
+  const PAY = [
+    ["phonepe-logo.webp", "PhonePe"], ["upi-logo.webp", "UPI"],
+    ["bhim-logo.webp", "BHIM UPI"], ["airtel-logo.webp", "Airtel"],
+    ["paytm-logo.webp", "Paytm"], ["card-payment-icon.webp", "Card payment"],
+  ];
+  let pi = 0;
+  html = html.replace(
+    /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*viewBox="0 0 50 50"[\s\S]*?<\/svg>/g,
+    () => {
+      const [f, alt] = PAY[pi++] || ["card-payment-icon.webp", "Payment method"];
+      return `<img loading="lazy" decoding="async" width="60" height="60" src="/assets/${f}" alt="${alt}">`;
+    }
+  );
+}
+
+// #4: deco images repeated 4x each - keep the first <img>, render the rest as
+// a CSS background on a span (one file, fewer image elements)
+for (const file of ["casino-neon-sign.webp", "slot-machine-777.webp"]) {
+  let seen = 0;
+  html = html.replace(
+    new RegExp(`<img([^>]*?)src="\\.?\\/?assets/${file}"([^>]*)>`, "g"),
+    (m, a, b) => {
+      if (seen++ === 0) return m;
+      const w = (a + b).match(/width="(\d+)"/)?.[1] || "480";
+      const ht = (a + b).match(/height="(\d+)"/)?.[1] || "194";
+      const alt = ((a + b).match(/alt="([^"]*)"/)?.[1]) || "";
+      return `<span class="b247-deco" role="img" aria-label="${alt}" style="display:block;width:100%;aspect-ratio:${w}/${ht};background:url('/assets/${file}') center/contain no-repeat"></span>`;
+    }
+  );
+}
+
+// #4: Bohemia ambassador images lacked loading="lazy" (block hidden anyway)
+html = html.replace(
+  /(<img)([^>]*src="[^"]*bohemia-ambassador[^"]*")([^>]*)>/g,
+  (m, a, mid, b) => /loading=/.test(m) ? m : `${a} loading="lazy"${mid}${b}>`
+);
+
+// #6: wcu-check sprite + <use> copies -> plain inline check marks
+{
+  const sym = html.match(/<symbol id="wcu-check"[^>]*>([\s\S]*?)<\/symbol>/);
+  if (sym) {
+    const vb = (sym[0].match(/viewBox="([^"]*)"/) || [])[1] || "0 0 448 512";
+    html = html.replace(/<svg style="display:none" aria-hidden="true"><symbol id="wcu-check"[\s\S]*?<\/symbol><\/svg>/, "");
+    html = html.replace(
+      /<svg[^>]*>\s*<use[^>]*#wcu-check[^>]*\/?>(\s*<\/use>)?\s*<\/svg>/g,
+      `<svg class="b247-ic" aria-hidden="true" viewBox="${vb}" fill="currentColor">${sym[1]}</svg>`
+    );
+  }
+}
+
+// #7: every inline b247 icon is decorative -> aria-hidden
+html = html.replace(/<svg class="b247-ic"(?! aria-hidden)/g, '<svg class="b247-ic" aria-hidden="true"');
+
+// #7: icon-only social/CTA anchors get aria-labels (inner may be icon spans +
+// a screen-reader-only label like "Telegram-plane")
+html = html.replace(
+  /<a\b([^>]*?)>([\s\S]{0,1500}?)<\/a>/g,
+  (m, attrs, inner) => {
+    if (/aria-label/.test(attrs) || !inner.includes("<svg")) return m;
+    const href = (attrs.match(/href="([^"]*)"/) || [])[1] || "";
+    const label = href.includes("wa.me") || href.includes("whatsapp") ? "WhatsApp"
+      : href.includes("facebook") ? "Facebook"
+      : href.includes("instagram") ? "Instagram"
+      : href.includes("t.me") ? "Telegram"
+      : inner
+        .replace(/<svg[\s\S]*?<\/svg>/g, "")
+        .replace(/<[^>]*>/g, "").trim().slice(0, 30);
+    if (label.length < 2) return m;
+    return `<a${attrs} aria-label="${label}">${inner}</a>`;
+  }
+);
+
+// #7: radio-hack FAQ accordion -> native <details>/<summary> (keyboard + SR OK)
+function eaelToDetails(doc) {
+  doc = doc.replace(/<input type="radio" class="faq-radio[^"]*"[^>]*>/g, "");
+  return doc.replace(
+    /<div id="([\w-]+)" class="elementor-tab-title eael-accordion-header"[^>]*>([\s\S]*?)<\/div>(\s*<div id="elementor-tab-content-\d+"[^>]*>[\s\S]*?<\/div>)/g,
+    (m, id, inner, content) => {
+      inner = inner.replace(/<label class="faq-hit[^"]*"[^>]*><\/label>/g, "");
+      content = content.replace(/ aria-labelledby="[^"]*"/, "");
+      return `<details class="b247-faq-item"><summary id="${id}" class="elementor-tab-title eael-accordion-header">${inner}</summary>${content}</details>`;
+    }
+  );
+}
+html = eaelToDetails(html);
+
 // ---------- 3. SEO ----------
 html = html.replace(
   /<title>[^<]*<\/title>/,
@@ -839,6 +942,18 @@ body{overflow-x:hidden}
 .pgnav a{color:#fff;text-decoration:none;font-size:15px;font-weight:600}
 .pgnav a:hover{color:#EB2800}
 .eael-accordion-tab-title{margin:0}
+/* FAQ as native <details>/<summary> */
+.b247-faq-item{margin-bottom:10px}
+.b247-faq-item>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:15px;background:#f1f1f1;position:relative}
+.b247-faq-item>summary::-webkit-details-marker{display:none}
+.b247-faq-item>summary .eael-accordion-tab-title{flex:1}
+.b247-faq-item>.eael-accordion-content{padding:15px;background:#fff;border:1px solid #eee}
+.b247-faq-item[open]>summary{background-image:linear-gradient(135deg,#9E2309 0%,#EB2800 100%)!important;color:#fff!important}
+.b247-faq-item[open]>summary .eael-accordion-tab-title,.b247-faq-item[open]>summary .b247-ic{color:#fff!important;fill:#fff!important}
+.b247-faq-item[open]>summary .eael-advanced-accordion-icon-closed{display:none!important}
+.b247-faq-item[open]>summary .eael-advanced-accordion-icon-opened{display:block!important}
+.b247-faq-item[open]>summary>.b247-ic:last-child{transform:rotate(90deg)}
+.b247-faq-item[open]>.eael-accordion-content{display:block!important}
 </style>
 </head>`;
 html = html.replace(/<\/head>/i, overrides);
@@ -869,6 +984,16 @@ function breadcrumbJsonLd(slug, title) {
   return `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items })}</script>`;
 }
 html = html.replace("</head>", faqJsonLd(html) + "</head>");
+
+// Audit r4 #6: title/meta/canonical/OG must precede inline CSS in <head>.
+// Move every <style> in <head> to just before </head>.
+{
+  const hi = html.indexOf("</head>");
+  const head = html.slice(0, hi);
+  const styles = [...head.matchAll(/<style\b[\s\S]*?<\/style>/g)].map((m) => m[0]);
+  const rest = head.replace(/<style\b[\s\S]*?<\/style>/g, "");
+  html = rest + styles.join("\n") + html.slice(hi);
+}
 
 // Asset URLs must resolve from the site root - pages served at subpaths
 // (/faqs/, /contact-us/) would otherwise look for /faqs/assets/*
@@ -957,21 +1082,9 @@ for (const p of PAGES) {
   c = c.replace(/<form\b[\s\S]*?<\/form\s*>/gi,
     `<p style="text-align:center"><a class="elementor-button elementor-size-sm" href="${WA_URL}">Chat on WhatsApp</a></p>`);
 
-  // FAQ accordions -> radio+label (same transform as the homepage)
-  const pageAcc = [];
-  const pageAccRe = /<div class="eael-adv-accordion"[^>]*id="eael-adv-accordion-([a-z0-9]+)"/gi;
-  let pam;
-  while ((pam = pageAccRe.exec(c))) pageAcc.push({ id: pam[1], pos: pam.index });
-  let pageFaqN = 0;
-  c = c.replace(
-    /(<div class="eael-accordion-list">)\s*(<div\b(?=[^>]*elementor-tab-title)(?=[^>]*eael-accordion-header)[^>]*>)/g,
-    (match, listOpen, headerOpen, offset) => {
-      const gid = (pageAcc.filter((g) => g.pos < offset).pop() || {}).id || "x";
-      pageFaqN++;
-      const fid = `pfq-${gid}-${pageFaqN}`;
-      return `${listOpen}<input type="radio" class="faq-radio faq-on" name="faq-${gid}" id="${fid}"><input type="radio" class="faq-radio faq-off" name="faq-${gid}" id="${fid}-off">${headerOpen}<label class="faq-hit" for="${fid}"></label><label class="faq-hit faq-hit-close" for="${fid}-off"></label>`;
-    }
-  );
+  // FAQ accordions -> native <details>/<summary> (same as homepage)
+  c = eaelToDetails(c);
+  const pageFaqN = (c.match(/<details class="b247-faq-item">/g) || []).length;
 
   c = c.split("gurantee").join("guarantee").split("© 2023").join("© 2026").split("<p></p>").join("");
   for (const [a, b] of CLAIM_FIXES) c = c.split(a).join(b);
@@ -1022,6 +1135,12 @@ function writeInnerPage(c, p, extraNote = "") {
     page = page.replace(/(<div data-elementor-type="wp-page"[^>]*>)/,
       `$1<nav class="crumbs" aria-label="Breadcrumb"><a href="https://billy247.com/">Home</a> / <span>${p.crumb || p.title}</span></nav>`);
   }
+  // Inner pages inherit the homepage's FAQPage schema via `html` - strip it;
+  // each page gets only its own FAQ schema (or none)
+  page = page.replace(
+    /<script type="application\/ld\+json">\{"@context":"https:\/\/schema\.org","@type":"FAQPage"[\s\S]*?<\/script>/,
+    ""
+  );
   page = page.replace("</head>",
     `<style>${PAGE_CSS}</style>${breadcrumbJsonLd(p.slug, p.crumb || p.title)}${faqJsonLd(c)}</head>`);
 
