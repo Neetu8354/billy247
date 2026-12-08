@@ -352,12 +352,11 @@ html = html.split("https://walink.me/billy247").join(WA_URL);
 // 1. Strip every target/rel attr first - we re-add precisely per link class.
 html = html.replace(/(<a\b[^>]*?)\s+(?:target|rel)=["'][^"']*["']/gi, "$1");
 
-// Social icons pointed at walink.me - use the real profiles where known
-// (Facebook/Instagram URLs come from the site's own Yoast schema markup)
-html = html.replace(/(<a\b[^>]*elementor-social-icon-facebook-f[^>]*?href=")[^"]*"/gi,
-  '$1https://www.facebook.com/people/billy247wallet/100089475896293/"');
-html = html.replace(/(<a\b[^>]*elementor-social-icon-instagram[^>]*?href=")[^"]*"/gi,
-  '$1https://www.instagram.com/billy247.wallet/"');
+// Client request: drop FB/IG/Telegram from the footer social row (keep WhatsApp)
+html = html.replace(
+  /<span class="elementor-grid-item">\s*<a[^>]*elementor-social-icon-(?:facebook|instagram|telegram)[a-z-]*[\s"][\s\S]*?<\/a>\s*<\/span>/g,
+  ""
+);
 
 // 2. Classify by ORIGINAL href:
 //    wa.me (was walink.me)  -> live CTA (WhatsApp)   -> _blank + nofollow sponsored noopener
